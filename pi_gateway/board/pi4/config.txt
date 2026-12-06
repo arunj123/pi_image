@@ -8,13 +8,10 @@ kernel=Image
 start_file=start4.elf
 fixup_file=fixup4.dat
 
-# 3. Headless Router Memory Split (minimum 32MB GPU, remaining RAM for network buffers)
-gpu_mem=32
+# 3. Firmware Memory Split & Boost (standard 64 MB for reliable start4.elf / HDMI boot)
+gpu_mem=64
 arm_boost=1
 
 # 4. Serial Console on GPIO UART0 (/dev/ttyAMA0)
+enable_uart=1
 dtoverlay=miniuart-bt
-
-# 5. Fast Boot
-boot_delay=0
-disable_splash=1

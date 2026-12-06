@@ -212,13 +212,20 @@ jobs:
           make -j"$(nproc)" -C "$OUTPUT_DIR"
           ccache -s
 
-      - name: Compress SD Image
+      - name: Prepare SD Image & Checksum
         run: |
           cd "output/${{ matrix.board }}/images"
-          xz -T0 -6 -k sdcard.img
-          mv sdcard.img.xz "${{ matrix.board }}-sdcard.img.xz"
-          sha256sum "${{ matrix.board }}-sdcard.img.xz" > "${{ matrix.board }}-sdcard.img.xz.sha256"
-          ls -lh "${{ matrix.board }}-sdcard.img.xz"
+          cp sdcard.img "${{ matrix.board }}-sdcard.img"
+          sha256=$(sha256sum "${{ matrix.board }}-sdcard.img" | awk '{print $1}')
+          size=$(ls -lh "${{ matrix.board }}-sdcard.img" | awk '{print $5}')
+          ls -lh "${{ matrix.board }}-sdcard.img"
+          {
+            echo "### ${{ matrix.board }} SD Image"
+            echo "- File: \`${{ matrix.board }}-sdcard.img\` (inside \`${{ matrix.board }}-sdcard-image.zip\`)"
+            echo "- Size: \`${size}\`"
+            echo "- SHA-256: \`${sha256}\`"
+            echo "- Flashing: Select \`${{ matrix.board }}-sdcard-image.zip\` directly in Raspberry Pi Imager (or unzip to \`${{ matrix.board }}-sdcard.img\` for Etcher / \`dd\`)."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build SDK
         if: needs.changes.outputs.build_sdk == 'true'
@@ -230,9 +237,7 @@ jobs:
         with:
           name: ${{ matrix.board }}-sdcard-image
           retention-days: 14
-          path: |
-            output/${{ matrix.board }}/images/${{ matrix.board }}-sdcard.img.xz
-            output/${{ matrix.board }}/images/${{ matrix.board }}-sdcard.img.xz.sha256
+          path: output/${{ matrix.board }}/images/${{ matrix.board }}-sdcard.img
 
       - name: Upload SDK Artifact
         if: needs.changes.outputs.build_sdk == 'true'
