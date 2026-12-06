@@ -1,16 +1,16 @@
 image boot.vfat {
 	vfat {
-		extraargs = "-F 32 -n BOOT"
+		extraargs = "-F 32 -s 4 -n BOOT"
 		files = {
 #BOOT_FILES#
 		}
 	}
-	size = 64M
+	size = 256M
 }
 
 image data.vfat {
 	vfat {
-		extraargs = "-F 32 -n DATA"
+		extraargs = "-F 16 -n DATA"
 		files = {
 			"seedrng",
 			"router.conf",
@@ -20,7 +20,7 @@ image data.vfat {
 	size = 64M
 }
 
-# 3-partition MBR image: boot (FAT32), rootfs (RO SquashFS), data (RW FAT32)
+# 3-partition MBR image: boot (FAT32), rootfs (RO SquashFS), data (RW FAT16)
 image sdcard.img {
 	hdimage {
 	}
@@ -28,6 +28,7 @@ image sdcard.img {
 	partition boot {
 		partition-type = 0xC
 		bootable = "true"
+		offset = 4M
 		image = "boot.vfat"
 	}
 
@@ -37,7 +38,7 @@ image sdcard.img {
 	}
 
 	partition data {
-		partition-type = 0xC
+		partition-type = 0xE
 		image = "data.vfat"
 		size = 64M
 	}

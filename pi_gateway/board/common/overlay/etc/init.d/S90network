@@ -145,11 +145,9 @@ write_hostapd_conf() {
 
     if [ "$band" = "5g" ]; then
         hw_mode="a"
-        ac_line="ieee80211ac=1"
         [ "$channel" -lt 36 ] 2>/dev/null && channel="36"
     else
         hw_mode="g"
-        ac_line=""
         [ "$channel" -gt 14 ] 2>/dev/null && channel="6"
     fi
 
@@ -161,7 +159,11 @@ ieee80211d=1
 hw_mode=${hw_mode}
 channel=${channel}
 ieee80211n=1
-${ac_line}
+EOF
+    if [ "$band" = "5g" ]; then
+        echo "ieee80211ac=1" >> /tmp/hostapd.conf
+    fi
+    cat >> /tmp/hostapd.conf <<EOF
 wmm_enabled=1
 ssid=${ssid}
 auth_algs=1
@@ -268,6 +270,7 @@ start_router_mode() {
     fi
 
     # Configure regulatory domain and LAN Wi-Fi interface
+    rfkill unblock wifi 2>/dev/null || true
     iw reg set "$AP_COUNTRY" >/dev/null 2>&1 || true
     ip addr flush dev "$LAN_IFACE" 2>/dev/null || true
     ip addr add "${LAN_IP}/${LAN_PREFIX}" dev "$LAN_IFACE"
@@ -276,6 +279,8 @@ start_router_mode() {
     enable_rps "$LAN_IFACE"
 
     start_hostapd
+    ip addr replace "${LAN_IP}/${LAN_PREFIX}" dev "$LAN_IFACE" 2>/dev/null || true
+    ip link set "$LAN_IFACE" up 2>/dev/null || true
     start_dnsmasq "$LAN_IFACE" "$LAN_IP"
     setup_firewall "$WAN_IFACE" "$LAN_IFACE" "$WAN_SSH"
 
@@ -364,6 +369,8 @@ start() {
     if [ ! -d "/sys/class/net/$LAN_IFACE" ]; then
         log "WARNING: Wi-Fi interface $LAN_IFACE not found after 10s."
     fi
+
+    rfkill unblock wifi 2>/dev/null || true
 
     if [ "$MODE" = "client" ]; then
         start_client_mode

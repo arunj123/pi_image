@@ -47,9 +47,9 @@ Plug an Ethernet cable into the WAN side, power on the Pi, and connect your devi
 
 | Board | Defconfig | CPU Tuning | Default WAN | Default AP | Hardware Optimizations |
 |:------|:----------|:-----------|:------------|:-----------|:-----------------------|
-| **Raspberry Pi 4 / 400 / CM4** | `raspberrypi4_64_defconfig` | `cortex-a72` | `eth0` (BCMGENET GbE) | `Pi4-Router` (5 GHz, ch 36) | `arm_boost=1`, `gpu_mem=32`, 8 MB socket buffers, 65k conntrack, SMP RPS, BBR + `fq_codel`, ARM64 NEON AES |
-| **Raspberry Pi 3 / 3B+ / CM3** | `raspberrypi3_64_defconfig` | `cortex-a53` | `eth0` (SMSC95xx / LAN78xx) | `Pi3-Router` (2.4 GHz, ch 6) | `dwcotg` USB host mode (no `dwc2`), `gpu_mem=32`, 4 MB socket buffers, 32k conntrack, SMP RPS, BBR + `fq_codel` |
-| **Raspberry Pi Zero 2 W** | `raspberrypizero2w_64_defconfig` | `cortex-a53` | `auto` (USB OTG Ethernet) | `PiZero-Router` (2.4 GHz, ch 6) | `dwc2` OTG + built-in USB-Ethernet drivers (`r8152`, `ax88179`, `asix`, `cdc_ether`, `rndis`), `gpu_mem=32`, 512 MB RAM tuning |
+| **Raspberry Pi 4 / 400 / CM4** | `raspberrypi4_64_defconfig` | `cortex-a72` | `eth0` (BCMGENET GbE) | `Pi4-Router` (5 GHz, ch 36) | `arm_boost=1`, `gpu_mem=64`, 8 MB socket buffers, 65k conntrack, SMP RPS, BBR + `fq_codel`, ARM64 NEON AES |
+| **Raspberry Pi 3 / 3B+ / 3A+ / CM3** | `raspberrypi3_64_defconfig` | `cortex-a53` | `eth0` (SMSC95xx / LAN78xx) | `Pi3-Router` (2.4 GHz, ch 6) | `dwcotg` USB host mode (no `dwc2`), `gpu_mem=64`, 4 MB socket buffers, 32k conntrack, SMP RPS, BBR + `fq_codel` |
+| **Raspberry Pi Zero 2 W** | `raspberrypizero2w_64_defconfig` | `cortex-a53` | `auto` (USB OTG Ethernet) | `PiZero-Router` (2.4 GHz, ch 6) | `dwc2` OTG + built-in USB-Ethernet drivers (`r8152`, `ax88179`, `asix`, `cdc_ether`, `rndis`), `gpu_mem=64`, 512 MB RAM tuning |
 
 > **Note for Pi 3B+:** Pi 3B+ supports 5 GHz Wi-Fi. Set `AP_BAND=5g` and `AP_CHANNEL=36` in `router.conf` on the `DATA` partition (automatic fallback to 2.4 GHz occurs if 5 GHz fails on a 2.4 GHz-only board).
 
@@ -58,7 +58,7 @@ Plug an Ethernet cable into the WAN side, power on the Pi, and connect your devi
 ## Quick Start
 
 ### 1. Get an Image
-- **GitHub Actions:** Download `<board>-sdcard.img.xz` from the latest **Buildroot RPi Router Image Build** workflow artifacts (`pi4-sdcard-image`, `pi3-sdcard-image`, or `pi0-sdcard-image`), and verify with its `.sha256` file.
+- **GitHub Actions:** Download `<board>-sdcard-image` from the latest **Buildroot RPi Router Image Build** workflow artifacts (`pi4-sdcard-image`, `pi3-sdcard-image`, or `pi0-sdcard-image`). The downloaded `<board>-sdcard-image.zip` contains a single `<board>-sdcard.img` file (with SHA-256 printed in the workflow Summary).
 - **Local Build:**
   ```bash
   # Build a single board (pi4, pi3, or pi0) or all boards
@@ -68,7 +68,7 @@ Plug an Ethernet cable into the WAN side, power on the Pi, and connect your devi
   Outputs are written to `output/<board>/images/sdcard.img` (and `<board>-sdcard.img.xz`).
 
 ### 2. Flash & Connect
-1. Flash `sdcard.img` (or `.img.xz`) to a microSD card using Raspberry Pi Imager, Etcher, or `dd`.
+1. Flash `<board>-sdcard-image.zip` directly in **Raspberry Pi Imager** (**Choose OS -> Use custom**), or unzip `<board>-sdcard.img` and write it with Etcher or `dd` (`dd if=<board>-sdcard.img of=/dev/sdX bs=4M status=progress conv=fsync`).
 2. Connect Ethernet to the Pi's Ethernet port (on Pi Zero 2 W, attach a USB-to-Ethernet adapter to the USB data/OTG port).
 3. Power on the Pi and wait ~15–20 seconds for boot.
 4. Connect a client device to the Wi-Fi Access Point:
@@ -80,7 +80,7 @@ Plug an Ethernet cable into the WAN side, power on the Pi, and connect your devi
 
 ## Configuration (`router.conf` on `DATA` Partition)
 
-Partition 3 (`DATA`, FAT32, 64 MB) holds `router.conf`, which can be edited directly from any PC or macOS/Linux host (or on Pi Zero 2 W via USB Mass Storage when connected directly to a PC):
+Partition 3 (`DATA`, FAT16, 64 MB) holds `router.conf`, which can be edited directly from any PC or macOS/Linux host (or on Pi Zero 2 W via USB Mass Storage when connected directly to a PC):
 
 ```ini
 MODE=router             # router (Ethernet->WiFi AP) or client (wpa_supplicant using wifi.conf)
@@ -109,9 +109,9 @@ ENABLE_BLE=0            # 0 = off (max Wi-Fi performance), 1 = start ble_daemon
 
 ## Partition Layout & Runtime Behavior
 
-- **Partition 1 (`BOOT`, 64 MB FAT32):** Kernel (`Image`), DTBs, overlays, Raspberry Pi firmware, `config.txt`, `cmdline.txt`.
+- **Partition 1 (`BOOT`, 256 MB FAT32 at 4 MB offset):** Kernel (`Image`), DTBs, overlays, Raspberry Pi firmware, `config.txt`, `cmdline.txt`.
 - **Partition 2 (`rootfs`, RO SquashFS ZSTD):** Immutable root filesystem — safe against sudden power loss.
-- **Partition 3 (`DATA`, 64 MB FAT32):** Read-write config & entropy storage (`router.conf`, optional `wifi.conf`, `seedrng/`). Copied into `/tmp` on boot so `/mnt/data` can remain unmounted cleanly.
+- **Partition 3 (`DATA`, 64 MB FAT16):** Read-write config & entropy storage (`router.conf`, optional `wifi.conf`, `seedrng/`). Copied into `/tmp` on boot so `/mnt/data` can remain unmounted cleanly.
 
 ### Pi Zero 2 W USB OTG Dual-Role Behavior
 - **USB-to-Ethernet adapter attached (Host Mode):** `S91usbgadget` automatically detects host devices under `/sys/bus/usb/devices/1-*`, skips USB gadget setup, and keeps `/mnt/data` available locally while `S90network` routes WAN traffic over the USB Ethernet interface (`WAN_IFACE=auto`).
@@ -127,5 +127,5 @@ Run `router-status` on the Pi console or over SSH (`ssh root@192.168.50.1 router
 The [Buildroot workflow](file:///home/antigravity/arunj123/pi_image/.github/workflows/buildroot_build.yml) is engineered to stay within GitHub Actions free-tier runner disk, runtime, and 10 GB repository cache limits:
 - **Path-filtered matrix:** Editing `pi4/` only builds `pi4`; editing `pi3/` only builds `pi3`; editing `pi0/` only builds `pi0`; shared changes build all three in parallel.
 - **Shared downloads & compressed ccache:** A single `dl/` cache (~450 MB) serves all three boards, and `cortex-a53` `ccache` objects are shared between `pi3` and `pi0`.
-- **Lean router kernel & package set:** Unused desktop/media subsystems (`DRM`, `SOUND`, `MEDIA`, `STAGING`, network filesystems, `FTRACE`) and Python/graphics stacks are disabled to keep cold builds fast and compressed `.img.xz` artifacts small.
+- **Lean router kernel & package set:** Unused desktop/media subsystems (`DRM`, `SOUND`, `MEDIA`, `STAGING`, network filesystems, `FTRACE`) and Python/graphics stacks are disabled to keep cold builds fast and zipped SD image artifacts small.
 - **Manual trigger (`workflow_dispatch`):** Select `all`, `pi4`, `pi3`, or `pi0`, and optionally toggle `build_sdk` to generate a cross-compilation SDK tarball on demand.

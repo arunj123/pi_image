@@ -8,13 +8,10 @@ kernel=Image
 start_file=start.elf
 fixup_file=fixup.dat
 
-# 3. Headless Router Memory Split (maximizes RAM on 512MB board)
-gpu_mem=32
+# 3. Firmware Memory Split (standard 64 MB for reliable start.elf / HDMI boot)
+gpu_mem=64
 
-# 4. USB OTG (dwc2 supports both USB Host for USB-Ethernet dongles & USB Gadget console/storage)
+# 4. Serial Console & USB OTG (dwc2 supports both USB Host for USB-Ethernet dongles & USB Gadget console/storage)
+enable_uart=1
 dtoverlay=dwc2
 dtoverlay=miniuart-bt
-
-# 5. Fast Boot
-boot_delay=0
-disable_splash=1
