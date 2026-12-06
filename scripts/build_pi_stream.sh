@@ -133,7 +133,7 @@ INCLUDE_STR="$(IFS=,; echo "${PKGS[*]}")"
 
 # 3. Bootstrap arm64 Debian 13 (Trixie) + Raspberry Pi OS rootfs via mmdebstrap
 echo "[2/6] Bootstrapping Debian 13 (Trixie) + Raspberry Pi OS arm64 rootfs..."
-cat > "${WORK_DIR}/mmdebstrap.sources" <<EOF
+cat > "${WORK_DIR}/mmdebstrap.list" <<EOF
 deb [signed-by=${DEBIAN_KEY_FILE}] http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
 deb [signed-by=${DEBIAN_KEY_FILE}] http://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
 deb [signed-by=${DEBIAN_KEY_FILE}] http://deb.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
@@ -143,17 +143,36 @@ EOF
 mmdebstrap \
     --arch=arm64 \
     --variant=minbase \
+    --format=directory \
     --include="$INCLUDE_STR" \
     --aptopt='Acquire::Retries "3";' \
     --setup-hook='mkdir -p "$1/etc/apt/preferences.d" "$1/etc/default" "$1/usr/share/keyrings"' \
     --setup-hook='printf "Package: *\nPin: origin \"archive.raspberrypi.com\"\nPin-Priority: 600\n" > "$1/etc/apt/preferences.d/99-raspi.pref"' \
     --setup-hook='printf "repo_add_once=\"false\"\nrepo_reenable_on_distupgrade=\"false\"\n" > "$1/etc/default/google-chrome"' \
-    "$ROOTFS_DIR" < "${WORK_DIR}/mmdebstrap.sources"
+    trixie \
+    "$ROOTFS_DIR" \
+    "${WORK_DIR}/mmdebstrap.list"
 
-# Copy keys into target rootfs keyrings
+# Copy keys into target rootfs keyrings and point chroot apt sources to in-chroot paths
 mkdir -p "${ROOTFS_DIR}/usr/share/keyrings"
 cp "$RPI_KEY_FILE" "${ROOTFS_DIR}/usr/share/keyrings/$(basename "$RPI_KEY_FILE")"
 cp "$GOOGLE_KEY_FILE" "${ROOTFS_DIR}/usr/share/keyrings/google-chrome.gpg"
+for src_file in "${ROOTFS_DIR}/etc/apt/sources.list" "${ROOTFS_DIR}/etc/apt/sources.list.d/"*.list; do
+    if [ -f "$src_file" ]; then
+        sed -i "s|${KEYS_DIR}/|/usr/share/keyrings/|g" "$src_file"
+    fi
+done
+
+# Provide working DNS inside chroot during Step [3/6] without leaking runner DNS into final image
+RESOLV_CREATED=0
+if [ ! -s "${ROOTFS_DIR}/etc/resolv.conf" ] && [ ! -L "${ROOTFS_DIR}/etc/resolv.conf" ]; then
+    HOST_RESOLV="/etc/resolv.conf"
+    if grep -q '127\.0\.0\.53' /etc/resolv.conf 2>/dev/null && [ -s /run/systemd/resolve/resolv.conf ]; then
+        HOST_RESOLV="/run/systemd/resolve/resolv.conf"
+    fi
+    cp -L "$HOST_RESOLV" "${ROOTFS_DIR}/etc/resolv.conf"
+    RESOLV_CREATED=1
+fi
 
 QEMU_BIN=""
 if [ "$HOST_ARCH" != "aarch64" ] && [ "$HOST_ARCH" != "arm64" ]; then
@@ -192,7 +211,7 @@ mount_chroot_fs
 # Install Google Chrome ARM64 if requested (APT repo first, direct .deb fallback)
 if [ "$BROWSER_CHOICE" = "both" ] || [ "$BROWSER_CHOICE" = "chrome" ]; then
     echo "[3/6] Installing Official Google Chrome ARM64..."
-    mkdir -p "${ROOTFS_DIR}/etc/apt/sources.list.d"
+    mkdir -p "${ROOTFS_DIR}/etc/apt/sources.list.d" "${ROOTFS_DIR}/usr/share/icons/hicolor"
     cat > "${ROOTFS_DIR}/etc/apt/sources.list.d/google-chrome.sources" <<'EOF'
 Types: deb
 URIs: https://dl.google.com/linux/chrome/deb/
@@ -232,6 +251,10 @@ chroot "$ROOTFS_DIR" /usr/bin/env -i \
 
 unmount_chroot_fs
 
+if [ "$RESOLV_CREATED" -eq 1 ]; then
+    rm -f "${ROOTFS_DIR}/etc/resolv.conf"
+fi
+
 if [ -n "$QEMU_BIN" ]; then
     rm -f "${ROOTFS_DIR}/usr/bin/qemu-aarch64-static"
 fi
@@ -264,7 +287,7 @@ done
 rm -f "${WORK_DIR}/boot.vfat"
 truncate -s 256M "${WORK_DIR}/boot.vfat"
 mkfs.vfat -F 32 -s 4 -n PI_BOOT "${WORK_DIR}/boot.vfat" >/dev/null
-mcopy -i "${WORK_DIR}/boot.vfat" -s "${BOOT_DIR}/." ::/
+mcopy -i "${WORK_DIR}/boot.vfat" -s "${BOOT_DIR}"/* ::/
 
 # Compute minimal ext4 rootfs size dynamically (~15% + 256 MB headroom, rounded up to 32 MB)
 USED_MB="$(du -sm "$ROOTFS_DIR" | awk '{print $1}')"

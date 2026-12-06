@@ -173,10 +173,10 @@ if [ ! -e /boot/firmware/bcm2711-rpi-4-b.dtb ]; then
     fi
 fi
 
-# Configure /etc/default/raspi-firmware safely if Debian hook exists
+# Configure /etc/default/raspi-firmware for Raspberry Pi OS z50-raspi-firmware hooks
 cat > /etc/default/raspi-firmware <<'EOF'
-KERNEL_ARCH=arm64
-ROOTPART="PARTUUID=50495354-02"
+KERNEL=auto
+INITRAMFS=auto
 EOF
 
 echo "[customize] Cleaning image caches..."

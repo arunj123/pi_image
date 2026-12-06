@@ -4,3 +4,5 @@ dl/
 *.img
 *.img.xz
 pi_gateway/board/common/overlay/etc/wifi_defaults.conf
+__pycache__/
+*.py[cod]

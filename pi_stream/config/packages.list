@@ -64,6 +64,7 @@ libegl1
 libgbm1
 xdg-utils
 xwayland
+hicolor-icon-theme
 
 # --- Audio, Bluetooth Audio & HDMI-CEC ---
 pipewire
