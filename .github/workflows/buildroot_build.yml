@@ -5,13 +5,13 @@ on:
     branches: [ master, main ]
     paths:
       - 'pi_gateway/**'
-      - 'scripts/**'
+      - 'scripts/build_pi_image.sh'
       - '.github/workflows/buildroot_build.yml'
   pull_request:
     branches: [ master, main ]
     paths:
       - 'pi_gateway/**'
-      - 'scripts/**'
+      - 'scripts/build_pi_image.sh'
       - '.github/workflows/buildroot_build.yml'
   workflow_dispatch:
     inputs:
@@ -76,7 +76,7 @@ jobs:
               - 'pi_gateway/package/**'
               - 'pi_gateway/Config.in'
               - 'pi_gateway/external.*'
-              - 'scripts/**'
+              - 'scripts/build_pi_image.sh'
               - '.github/workflows/buildroot_build.yml'
             pi4:
               - 'pi_gateway/board/pi4/**'
