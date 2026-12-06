@@ -1,4 +1,4 @@
-name: Buildroot RPi Image Build
+name: Buildroot RPi Router Image Build
 
 on:
   push:
@@ -6,118 +6,238 @@ on:
     paths:
       - 'pi_gateway/**'
       - 'scripts/**'
-      - 'CMakeLists.txt'
       - '.github/workflows/buildroot_build.yml'
   pull_request:
     branches: [ master, main ]
     paths:
       - 'pi_gateway/**'
       - 'scripts/**'
-      - 'CMakeLists.txt'
       - '.github/workflows/buildroot_build.yml'
   workflow_dispatch:
+    inputs:
+      board:
+        description: 'Target Raspberry Pi board(s) to build'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - pi4
+          - pi3
+          - pi0
+      build_sdk:
+        description: 'Also build and upload Buildroot cross-compilation SDK'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  validate:
+    name: Validate Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Syntax Check Shell & Init Scripts
+        run: |
+          sh -n pi_gateway/board/common/post-build.sh
+          sh -n pi_gateway/board/common/overlay/etc/init.d/S90network
+          sh -n pi_gateway/board/common/overlay/etc/init.d/S98ble_daemon
+          sh -n pi_gateway/board/common/overlay/usr/share/udhcpc/default.script
+          sh -n pi_gateway/board/common/overlay/usr/bin/router-status
+          sh -n pi_gateway/board/pi0/overlay/etc/init.d/S91usbgadget
+          bash -n pi_gateway/board/common/post-image.sh
+          bash -n scripts/build_pi_image.sh
+
   changes:
+    name: Detect Target Boards
     runs-on: ubuntu-latest
     outputs:
-      sdk_needed: ${{ steps.filter.outputs.configs == 'true' || github.event_name == 'workflow_dispatch' }}
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      has_builds: ${{ steps.set-matrix.outputs.has_builds }}
+      build_sdk: ${{ steps.set-matrix.outputs.build_sdk }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - uses: dorny/paths-filter@v3
         id: filter
+        if: github.event_name != 'workflow_dispatch'
         with:
           filters: |
-            configs:
-              - 'pi_gateway/configs/**'
+            common:
+              - 'pi_gateway/board/common/**'
+              - 'pi_gateway/board/patches/**'
+              - 'pi_gateway/package/**'
+              - 'pi_gateway/Config.in'
+              - 'pi_gateway/external.*'
+              - 'scripts/**'
               - '.github/workflows/buildroot_build.yml'
+            pi4:
+              - 'pi_gateway/board/pi4/**'
+              - 'pi_gateway/configs/raspberrypi4_64_defconfig'
+            pi3:
+              - 'pi_gateway/board/pi3/**'
+              - 'pi_gateway/configs/raspberrypi3_64_defconfig'
+            pi0:
+              - 'pi_gateway/board/pi0/**'
+              - 'pi_gateway/configs/raspberrypizero2w_64_defconfig'
+
+      - name: Compute Build Matrix
+        id: set-matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BOARD: ${{ inputs.board }}
+          INPUT_SDK: ${{ inputs.build_sdk }}
+          CHG_COMMON: ${{ steps.filter.outputs.common }}
+          CHG_PI4: ${{ steps.filter.outputs.pi4 }}
+          CHG_PI3: ${{ steps.filter.outputs.pi3 }}
+          CHG_PI0: ${{ steps.filter.outputs.pi0 }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          boards = [
+              {"board": "pi4", "defconfig": "raspberrypi4_64_defconfig", "cpu": "cortex-a72"},
+              {"board": "pi3", "defconfig": "raspberrypi3_64_defconfig", "cpu": "cortex-a53"},
+              {"board": "pi0", "defconfig": "raspberrypizero2w_64_defconfig", "cpu": "cortex-a53"},
+          ]
+
+          if os.environ.get("EVENT_NAME") == "workflow_dispatch":
+              choice = os.environ.get("INPUT_BOARD", "all")
+              selected = boards if choice == "all" else [b for b in boards if b["board"] == choice]
+          else:
+              if os.environ.get("CHG_COMMON") == "true":
+                  selected = boards
+              else:
+                  selected = []
+                  if os.environ.get("CHG_PI4") == "true":
+                      selected.append(boards[0])
+                  if os.environ.get("CHG_PI3") == "true":
+                      selected.append(boards[1])
+                  if os.environ.get("CHG_PI0") == "true":
+                      selected.append(boards[2])
+
+          has_builds = "true" if selected else "false"
+          build_sdk = "true" if os.environ.get("INPUT_SDK") == "true" else "false"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"matrix={json.dumps(selected)}\n")
+              f.write(f"has_builds={has_builds}\n")
+              f.write(f"build_sdk={build_sdk}\n")
+          PY
 
   build:
-    needs: [changes]
+    name: Build (${{ matrix.board }})
+    needs: [validate, changes]
+    if: needs.changes.outputs.has_builds == 'true'
     runs-on: ubuntu-latest
-    # Buildroot builds can take a long time
-    timeout-minutes: 360
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.matrix) }}
 
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
-      with:
-        submodules: recursive
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Install Buildroot Dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y build-essential binutils sed make binutils build-essential gcc g++ bash patch gzip bzip2 perl tar cpio unzip rsync file bc wget python3 python3-libusb1 ccache
+      - name: Free Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
 
-    - name: Cache Buildroot Downloads
-      uses: actions/cache@v4
-      with:
-        path: dl
-        key: ${{ runner.os }}-buildroot-dl-${{ hashFiles('pi_gateway/configs/raspberrypizero2w_64_defconfig') }}
-        restore-keys: |
-          ${{ runner.os }}-buildroot-dl-
+      - name: Install Buildroot Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential binutils sed make gcc g++ bash patch gzip bzip2 perl tar cpio unzip rsync file bc wget xz-utils python3 ccache
 
-    - name: Cache Buildroot ccache
-      uses: actions/cache@v4
-      with:
-        path: ~/.buildroot-ccache
-        key: ${{ runner.os }}-buildroot-ccache-${{ hashFiles('pi_gateway/configs/raspberrypizero2w_64_defconfig') }}
-        restore-keys: |
-          ${{ runner.os }}-buildroot-ccache-
+      - name: Cache Buildroot Downloads
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: ${{ runner.os }}-br-dl-${{ hashFiles('pi_gateway/configs/*_defconfig') }}
+          restore-keys: |
+            ${{ runner.os }}-br-dl-
 
-    - name: Build Image
-      run: |
-        export REPO_ROOT=$(pwd)
-        export BUILDROOT_DIR="${REPO_ROOT}/buildroot"
-        export EXTERNAL_TREE="${REPO_ROOT}/pi_gateway"
-        export OUTPUT_DIR="${REPO_ROOT}/output"
-        export BR_BRANCH="2025.11.x"
-        export BR_DL_DIR="${REPO_ROOT}/dl"
-        
-        # 1. Clone Buildroot if missing
-        if [ ! -f "$BUILDROOT_DIR/Makefile" ]; then
-            git clone -b $BR_BRANCH https://git.buildroot.net/buildroot $BUILDROOT_DIR
-        fi
-        
-        # 2. Configure
-        rm -rf $OUTPUT_DIR
-        make -j$(nproc) -C $BUILDROOT_DIR BR2_EXTERNAL="$EXTERNAL_TREE" O="$OUTPUT_DIR" BR2_DL_DIR="$BR_DL_DIR" raspberrypizero2w_64_defconfig
-        
-        # Enable ccache and set DL dir explicitly
-        echo "BR2_CCACHE=y" >> "$OUTPUT_DIR/.config"
-        echo "BR2_CCACHE_DIR=\"$HOME/.buildroot-ccache\"" >> "$OUTPUT_DIR/.config"
-        echo "BR2_DL_DIR=\"$BR_DL_DIR\"" >> "$OUTPUT_DIR/.config"
-        export CCACHE_DIR="$HOME/.buildroot-ccache"
-        ccache -M 5G
-        
-        make -j$(nproc) -C $OUTPUT_DIR olddefconfig
-        
-        # 3. Build
-        make -j$(nproc) -C $OUTPUT_DIR
+      - name: Cache Buildroot ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildroot-ccache
+          key: ${{ runner.os }}-br-ccache-${{ matrix.cpu }}-${{ matrix.board }}-${{ hashFiles(format('pi_gateway/configs/{0}', matrix.defconfig), 'pi_gateway/board/common/linux*', format('pi_gateway/board/{0}/linux.fragment', matrix.board)) }}
+          restore-keys: |
+            ${{ runner.os }}-br-ccache-${{ matrix.cpu }}-${{ matrix.board }}-
+            ${{ runner.os }}-br-ccache-${{ matrix.cpu }}-
 
-    - name: Build SDK
-      if: needs.changes.outputs.sdk_needed == 'true'
-      run: |
-        export OUTPUT_DIR="$(pwd)/output"
-        make -j$(nproc) -C $OUTPUT_DIR sdk
+      - name: Clone Buildroot
+        run: |
+          BR_BRANCH="2025.11.x"
+          if [ ! -f "buildroot/Makefile" ]; then
+            git clone --depth 1 -b "$BR_BRANCH" https://github.com/buildroot/buildroot.git buildroot || \
+              git clone --depth 1 -b "$BR_BRANCH" https://git.buildroot.net/buildroot buildroot
+          fi
 
-    - name: Upload SD Image
-      uses: actions/upload-artifact@v4
-      with:
-        name: pi-sd-image
-        path: output/images/sdcard.img
+      - name: Configure & Build Image
+        run: |
+          export REPO_ROOT="$PWD"
+          export BUILDROOT_DIR="${REPO_ROOT}/buildroot"
+          export EXTERNAL_TREE="${REPO_ROOT}/pi_gateway"
+          export OUTPUT_DIR="${REPO_ROOT}/output/${{ matrix.board }}"
+          export BR2_DL_DIR="${REPO_ROOT}/dl"
+          export CCACHE_DIR="$HOME/.buildroot-ccache"
+          export CCACHE_COMPRESS=1
+          export CCACHE_COMPRESSLEVEL=6
 
-    - name: Upload SDK Artifact
-      if: needs.changes.outputs.sdk_needed == 'true'
-      uses: actions/upload-artifact@v4
-      with:
-        name: buildroot-sdk
-        path: output/images/*_sdk-buildroot.tar.gz
+          ccache -M 1500M
+          ccache -z
 
-  # build_sdk job removed as it is now merged into build job
+          rm -rf "$OUTPUT_DIR"
+          make -j"$(nproc)" -C "$BUILDROOT_DIR" \
+            BR2_EXTERNAL="$EXTERNAL_TREE" \
+            O="$OUTPUT_DIR" \
+            BR2_DL_DIR="$BR2_DL_DIR" \
+            "${{ matrix.defconfig }}"
 
+          echo "BR2_CCACHE=y" >> "$OUTPUT_DIR/.config"
+          echo "BR2_CCACHE_DIR=\"$HOME/.buildroot-ccache\"" >> "$OUTPUT_DIR/.config"
+          echo "BR2_DL_DIR=\"$BR2_DL_DIR\"" >> "$OUTPUT_DIR/.config"
+          echo "BR2_JLEVEL=$(nproc)" >> "$OUTPUT_DIR/.config"
 
+          make -j"$(nproc)" -C "$OUTPUT_DIR" olddefconfig
+          make -j"$(nproc)" -C "$OUTPUT_DIR"
+          ccache -s
+
+      - name: Compress SD Image
+        run: |
+          cd "output/${{ matrix.board }}/images"
+          xz -T0 -6 -k sdcard.img
+          mv sdcard.img.xz "${{ matrix.board }}-sdcard.img.xz"
+          sha256sum "${{ matrix.board }}-sdcard.img.xz" > "${{ matrix.board }}-sdcard.img.xz.sha256"
+          ls -lh "${{ matrix.board }}-sdcard.img.xz"
+
+      - name: Build SDK
+        if: needs.changes.outputs.build_sdk == 'true'
+        run: |
+          make -j"$(nproc)" -C "output/${{ matrix.board }}" sdk
+
+      - name: Upload SD Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.board }}-sdcard-image
+          retention-days: 14
+          path: |
+            output/${{ matrix.board }}/images/${{ matrix.board }}-sdcard.img.xz
+            output/${{ matrix.board }}/images/${{ matrix.board }}-sdcard.img.xz.sha256
+
+      - name: Upload SDK Artifact
+        if: needs.changes.outputs.build_sdk == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.board }}-buildroot-sdk
+          retention-days: 7
+          path: output/${{ matrix.board }}/images/*_sdk-buildroot.tar.gz

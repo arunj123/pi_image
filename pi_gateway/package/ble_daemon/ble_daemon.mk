@@ -13,7 +13,7 @@ $(eval $(cmake-package))
 
 # Manual init script install
 define BLE_DAEMON_INSTALL_INIT_SYSV
-    $(INSTALL) -D -m 0755 $(BR2_EXTERNAL_IOT_GATEWAY_PATH)/board/overlay/etc/init.d/S98ble_daemon \
+    $(INSTALL) -D -m 0755 $(BR2_EXTERNAL_IOT_GATEWAY_PATH)/board/common/overlay/etc/init.d/S98ble_daemon \
         $(TARGET_DIR)/etc/init.d/S98ble_daemon
 endef
 

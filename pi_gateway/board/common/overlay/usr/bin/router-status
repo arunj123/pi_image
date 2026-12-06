@@ -1,0 +1,47 @@
+#!/bin/sh
+
+[ -f /etc/board.conf ] && . /etc/board.conf
+[ -f /tmp/router.state ] && . /tmp/router.state
+
+echo "=== Raspberry Pi Router Status ==="
+echo "Hostname : $(hostname 2>/dev/null || echo unknown)"
+echo "Board    : ${BOARD_NAME:-unknown} ($(uname -m))"
+echo "Mode     : ${MODE:-unknown}"
+echo "Uptime   : $(uptime)"
+
+if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+    TEMP_MILLI=$(cat /sys/class/thermal/thermal_zone0/temp)
+    echo "CPU Temp : $((TEMP_MILLI / 1000)).$(((TEMP_MILLI % 1000) / 100)) C"
+fi
+
+if [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq ]; then
+    FREQ_KHZ=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq)
+    GOV=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo unknown)
+    echo "CPU Freq : $((FREQ_KHZ / 1000)) MHz ($GOV)"
+fi
+
+echo ""
+echo "--- Interfaces ---"
+for iface in "${WAN_IFACE:-eth0}" "${LAN_IFACE:-wlan0}"; do
+    STATE=$(cat "/sys/class/net/${iface}/operstate" 2>/dev/null || echo missing)
+    ADDR=$(ip -4 -o addr show dev "$iface" 2>/dev/null | awk '{print $4}' | tr '\n' ' ')
+    echo "${iface}: state=${STATE} ip=${ADDR:-none}"
+done
+
+if [ "${MODE:-}" = "router" ]; then
+    echo ""
+    echo "--- Wi-Fi AP (${AP_SSID:-unknown}, ${AP_BAND:-?}/ch${AP_CHANNEL:-?}) ---"
+    iw dev "${LAN_IFACE:-wlan0}" station dump 2>/dev/null | grep -E "Station|signal:|tx bitrate:|rx bitrate:" || echo "(no clients connected)"
+
+    echo ""
+    echo "--- DHCP Leases ---"
+    if [ -s /tmp/dnsmasq.leases ]; then
+        cat /tmp/dnsmasq.leases
+    else
+        echo "(none)"
+    fi
+
+    echo ""
+    echo "--- NAT Rules ---"
+    iptables -t nat -L POSTROUTING -v -n 2>/dev/null || true
+fi

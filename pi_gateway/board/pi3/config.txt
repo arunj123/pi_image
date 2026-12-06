@@ -1,0 +1,20 @@
+# Raspberry Pi 3 / 3B+ (64-bit) Boot Configuration
+# NOTE: Do NOT enable dtoverlay=dwc2 here; Pi 3 USB host + Ethernet require dwcotg host mode.
+
+# 1. 64-bit Kernel
+arm_64bit=1
+kernel=Image
+
+# 2. Pi 3 Firmware Files
+start_file=start.elf
+fixup_file=fixup.dat
+
+# 3. Headless Router Memory Split
+gpu_mem=32
+
+# 4. Serial Console on GPIO UART0 (/dev/ttyAMA0)
+dtoverlay=miniuart-bt
+
+# 5. Fast Boot
+boot_delay=0
+disable_splash=1

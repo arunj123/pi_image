@@ -1,0 +1,110 @@
+#!/bin/sh
+
+GADGET_DIR=/sys/kernel/config/usb_gadget/mygadget
+VID="0x1d6b"
+PID="0x0104"
+SERIAL="fedcba9876543210"
+MANUFACTURER="Buildroot"
+PRODUCT="PiZero Serial+Storage"
+DATA_PART="/dev/mmcblk0p3"
+
+log_msg() {
+    echo "[USB-GADGET] $1" > /dev/console 2>/dev/null || echo "[USB-GADGET] $1"
+}
+
+mount_data_local() {
+    mkdir -p /mnt/data
+    if ! mountpoint -q /mnt/data && [ -b "$DATA_PART" ]; then
+        mount "$DATA_PART" /mnt/data 2>/dev/null || true
+    fi
+}
+
+start_gadget() {
+    log_msg "--- Starting USB Gadget Setup ---"
+
+    # Skip gadget mode if an external USB host device (e.g. USB-to-Ethernet adapter) is attached
+    for usbdev in /sys/bus/usb/devices/1-*; do
+        if [ -e "$usbdev" ]; then
+            log_msg "USB host device detected ($usbdev); skipping USB gadget mode."
+            mount_data_local
+            return 0
+        fi
+    done
+
+    # Check Hardware Driver (UDC)
+    UDC_NAME=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+    if [ -z "$UDC_NAME" ]; then
+        log_msg "No UDC device available (USB host mode or dwc2 disabled); keeping local data mount."
+        mount_data_local
+        return 0
+    fi
+    log_msg "UDC Hardware Found: $UDC_NAME"
+
+    # Mount ConfigFS
+    if ! mountpoint -q /sys/kernel/config; then
+        if ! mount -t configfs none /sys/kernel/config; then
+            log_msg "ERROR: Could not mount configfs."
+            return 0
+        fi
+    fi
+
+    umount /mnt/data 2>/dev/null || true
+
+    mkdir -p "$GADGET_DIR"
+    cd "$GADGET_DIR" || return 0
+
+    echo "$VID" > idVendor
+    echo "$PID" > idProduct
+    echo 0x0100 > bcdDevice
+    echo 0x0200 > bcdUSB
+
+    mkdir -p strings/0x409
+    echo "$SERIAL" > strings/0x409/serialnumber
+    echo "$MANUFACTURER" > strings/0x409/manufacturer
+    echo "$PRODUCT" > strings/0x409/product
+
+    mkdir -p configs/c.1/strings/0x409
+    echo "Config 1" > configs/c.1/strings/0x409/configuration
+    echo 500 > configs/c.1/MaxPower
+
+    # Serial Function (Console)
+    mkdir -p functions/acm.usb0
+    ln -sf functions/acm.usb0 configs/c.1/
+
+    # Mass Storage Function (Data Partition)
+    mkdir -p functions/mass_storage.usb0
+    echo 1 > functions/mass_storage.usb0/stall
+    echo "" > functions/mass_storage.usb0/lun.0/file
+    echo 0 > functions/mass_storage.usb0/lun.0/ro
+    echo 1 > functions/mass_storage.usb0/lun.0/removable
+    ln -sf functions/mass_storage.usb0 configs/c.1/
+
+    echo "$UDC_NAME" > UDC
+    sleep 2
+
+    UDC_STATE=$(cat "/sys/class/udc/${UDC_NAME}/state" 2>/dev/null)
+    log_msg "UDC State: $UDC_STATE"
+
+    if [ "$UDC_STATE" = "configured" ]; then
+        log_msg "PC Host detected. Exposing $DATA_PART via USB Mass Storage."
+        umount /mnt/data 2>/dev/null || true
+        rm -f /tmp/provisioning_active
+        if [ -b "$DATA_PART" ]; then
+            echo "$DATA_PART" > functions/mass_storage.usb0/lun.0/file
+        fi
+    else
+        log_msg "No PC Host (wall power or idle). Keeping local data mount."
+        mount_data_local
+    fi
+}
+
+case "$1" in
+  start)
+    start_gadget
+    ;;
+  stop)
+    if [ -w "$GADGET_DIR/UDC" ]; then
+        echo "" > "$GADGET_DIR/UDC" 2>/dev/null || true
+    fi
+    ;;
+esac

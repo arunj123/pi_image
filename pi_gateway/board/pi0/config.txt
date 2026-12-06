@@ -1,0 +1,20 @@
+# Raspberry Pi Zero 2 W (64-bit) Boot Configuration
+
+# 1. 64-bit Kernel
+arm_64bit=1
+kernel=Image
+
+# 2. Pi Zero 2 W Firmware Files
+start_file=start.elf
+fixup_file=fixup.dat
+
+# 3. Headless Router Memory Split (maximizes RAM on 512MB board)
+gpu_mem=32
+
+# 4. USB OTG (dwc2 supports both USB Host for USB-Ethernet dongles & USB Gadget console/storage)
+dtoverlay=dwc2
+dtoverlay=miniuart-bt
+
+# 5. Fast Boot
+boot_delay=0
+disable_splash=1

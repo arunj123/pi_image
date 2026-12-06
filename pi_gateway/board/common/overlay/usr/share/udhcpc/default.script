@@ -1,0 +1,45 @@
+#!/bin/sh
+
+# BusyBox udhcpc script with atomic resolv.conf updates and one-shot NTP sync
+
+[ -z "$1" ] && echo "Error: should be called from udhcpc" && exit 1
+
+RESOLV_CONF="/tmp/resolv.conf"
+
+case "$1" in
+    deconfig)
+        /sbin/ifconfig "$interface" 0.0.0.0
+        ;;
+
+    renew|bound)
+        /sbin/ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}"
+
+        if [ -n "${router:-}" ]; then
+            while route del default gw 0.0.0.0 dev "$interface" 2>/dev/null; do
+                :
+            done
+
+            for i in $router; do
+                route add default gw "$i" dev "$interface"
+            done
+        fi
+
+        RESOLV_TMP="${RESOLV_CONF}.new"
+        : > "$RESOLV_TMP"
+        [ -n "${domain:-}" ] && echo "search $domain" >> "$RESOLV_TMP"
+        for i in ${dns:-}; do
+            echo "nameserver $i" >> "$RESOLV_TMP"
+        done
+        mv -f "$RESOLV_TMP" "$RESOLV_CONF"
+
+        if [ "$1" = "bound" ] && [ ! -f /tmp/ntp_synced ]; then
+            (
+                if ntpd -q -n -p pool.ntp.org >/dev/null 2>&1; then
+                    touch /tmp/ntp_synced
+                fi
+            ) &
+        fi
+        ;;
+esac
+
+exit 0

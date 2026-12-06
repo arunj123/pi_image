@@ -1,227 +1,94 @@
-# Pico W BLE Media Controller & Dynamic Weather Station
+# Raspberry Pi Buildroot Router & Gateway Image
 
-This project transforms a Raspberry Pi Pico W into a versatile, multi-function desktop device. It features a robust cooperative multitasking architecture that handles Bluetooth Low Energy (BLE), Wi-Fi networking, and real-time hardware interrupts simultaneously.
+Lightweight, read-only SquashFS Buildroot images for **Raspberry Pi 4**, **Raspberry Pi 3**, and **Raspberry Pi Zero 2 W**, tuned per board for low-latency **Ethernet-to-Wi-Fi routing**.
 
-## Features
-
-### 1. Media Controller & Weather Display (`media_app`)
-The flagship firmware target. It operates as a hybrid IoT device:
-* **BLE Media HID:**
-    * **Rotary Encoder:** Controls host volume (Clockwise/Counter-Clockwise).
-    * **Push Button:** Toggles Mute.
-    * **Long Press (3s):** Reboots device into **Setup Mode**.
-    * **Battery Service:** Simulates battery level for BLE testing.
-* **Smart TCP Display:**
-    * Connects to Wi-Fi and listens on a TCP port.
-    * Receives optimized "image tiles" from a host Python script.
-    * Renders a high-speed, tear-free UI on an ST7789 IPS LCD.
-    * **Zero-Blocking:** Uses a custom "Diff & Tile" protocol with ACK flow control to prevent network buffer overflows.
-
-### 2. Web-Based Provisioning (Setup Mode)
-No need to recompile to change Wi-Fi networks!
-* **QR Code Pairing:** Generates a QR code on the LCD pointing to a hosted Web App.
-* **Web Bluetooth:** Uses the browser's Bluetooth API to connect securely to the Pico.
-* **Flash Persistence:** Saves SSID and Password to the Pico's onboard Flash memory.
-
-### 3. Host Weather Application (`pi_gateway/board/overlay/opt/pico_display/display_manager.py`)
-A Python application running on your PC/Mac/Raspberry Pi:
-* **Live Data:** Fetches real-time weather from the Open-Meteo API.
-* **Smart Configuration:** Reads settings from `/tmp/config.json`, which is populated by the system init script from the persistent `/mnt/data/config.json` on boot.
-* **Dynamic UI:** Generates a beautiful gradient background that changes based on the time of day (Morning/Day/Sunset/Night).
-* **Efficient Transport:** Only sends changed pixels (diffs) to the Pico W to minimize latency.
+Plug an Ethernet cable into the WAN side, power on the Pi, and connect your devices to its Wi-Fi Access Point (`192.168.50.0/24` with NAT, DHCP, and DNS out of the box).
 
 ---
 
-## Hardware Wiring
+## Supported Boards & Hardware Optimizations
 
-### Components
-* Raspberry Pi Pico W
-* ST7789 Display (240x320 SPI)
-* EC11 Rotary Encoder (with Push Button)
-* (Optional) Raspberry Pi Debug Probe for SWD debugging
+| Board | Defconfig | CPU Tuning | Default WAN | Default AP | Hardware Optimizations |
+|:------|:----------|:-----------|:------------|:-----------|:-----------------------|
+| **Raspberry Pi 4 / 400 / CM4** | `raspberrypi4_64_defconfig` | `cortex-a72` | `eth0` (BCMGENET GbE) | `Pi4-Router` (5 GHz, ch 36) | `arm_boost=1`, `gpu_mem=32`, 8 MB socket buffers, 65k conntrack, SMP RPS, BBR + `fq_codel`, ARM64 NEON AES |
+| **Raspberry Pi 3 / 3B+ / CM3** | `raspberrypi3_64_defconfig` | `cortex-a53` | `eth0` (SMSC95xx / LAN78xx) | `Pi3-Router` (2.4 GHz, ch 6) | `dwcotg` USB host mode (no `dwc2`), `gpu_mem=32`, 4 MB socket buffers, 32k conntrack, SMP RPS, BBR + `fq_codel` |
+| **Raspberry Pi Zero 2 W** | `raspberrypizero2w_64_defconfig` | `cortex-a53` | `auto` (USB OTG Ethernet) | `PiZero-Router` (2.4 GHz, ch 6) | `dwc2` OTG + built-in USB-Ethernet drivers (`r8152`, `ax88179`, `asix`, `cdc_ether`, `rndis`), `gpu_mem=32`, 512 MB RAM tuning |
 
-### Pin Connections
-
-#### Rotary Encoder
-| Encoder Pin | Pico GPIO | Physical Pin |
-|:------------|:----------|:-------------|
-| `A` (CLK)   | `GPIO 10` | 14           |
-| `B` (DT)    | `GPIO 11` | 15           |
-| `KEY` (SW)  | `GPIO 12` | 16           |
-| `GND`       | `GND`     | 38           |
-
-#### ST7789 Display
-| Display Pin | Pico GPIO | Physical Pin |
-|:------------|:----------|:-------------|
-| `SDA` (MOSI)| `GPIO 17` | 22           |
-| `SCL` (SCK) | `GPIO 16` | 21           |
-| `CS`        | `GPIO 20` | 26           |
-| `DC`        | `GPIO 19` | 25           |
-| `RST`       | `GPIO 18` | 24           |
-| `VCC`       | `3V3(OUT)`| 36           |
-| `GND`       | `GND`     | 3            |
+> **Note for Pi 3B+:** Pi 3B+ supports 5 GHz Wi-Fi. Set `AP_BAND=5g` and `AP_CHANNEL=36` in `router.conf` on the `DATA` partition (automatic fallback to 2.4 GHz occurs if 5 GHz fails on a 2.4 GHz-only board).
 
 ---
 
-## Setup & Configuration
+## Quick Start
 
-### 1. Wi-Fi Configuration (Provisioning)
-You do **not** need to edit header files to set up Wi-Fi.
-1.  Flash the `media_app` firmware.
-2.  On boot, if no credentials are found, or if you **Long Press (3s)** the encoder button, the device enters **Setup Mode**.
-3.  The LCD will display a QR Code.
-4.  Scan the QR Code (or visit the URL) on a device with Bluetooth (Phone/Laptop).
-5.  Follow the web prompts to connect to "Pico Setup" and send your Wi-Fi credentials.
-6.  The device will automatically save and reboot into Normal Mode.
+### 1. Get an Image
+- **GitHub Actions:** Download `<board>-sdcard.img.xz` from the latest **Buildroot RPi Router Image Build** workflow artifacts (`pi4-sdcard-image`, `pi3-sdcard-image`, or `pi0-sdcard-image`), and verify with its `.sha256` file.
+- **Local Build:**
+  ```bash
+  # Build a single board (pi4, pi3, or pi0) or all boards
+  ./scripts/build_pi_image.sh pi4
+  ./scripts/build_pi_image.sh all
+  ```
+  Outputs are written to `output/<board>/images/sdcard.img` (and `<board>-sdcard.img.xz`).
 
-### 2. Host Settings (Python)
-The host application uses **UDP Auto-Discovery** to find the Pico W.
-1.  **BLE Method (Recommended):** Use the "Gateway Setup" Web Interface.
-    *   Connect to the device via Bluetooth.
-    *   The Map will auto-load your current saved location.
-    *   Select a new point and click "Save". The device will persist this to `config.json` and reboot.
-2.  **Manual Method:**
-    *   Connect the device to PC via USB.
-    *   Open the "Data Partition" drive.
-    *   Edit `config.json`: `{"name":"Paris", "lat":48.85, "lon":2.35}`.
-    *   *Note: If `config.json` is missing, the system will auto-create a default one on boot.*
+### 2. Flash & Connect
+1. Flash `sdcard.img` (or `.img.xz`) to a microSD card using Raspberry Pi Imager, Etcher, or `dd`.
+2. Connect Ethernet to the Pi's Ethernet port (on Pi Zero 2 W, attach a USB-to-Ethernet adapter to the USB data/OTG port).
+3. Power on the Pi and wait ~15–20 seconds for boot.
+4. Connect a client device to the Wi-Fi Access Point:
+   - **SSID:** `Pi4-Router` / `Pi3-Router` / `PiZero-Router`
+   - **Password:** `pirouter1234` (change this in `router.conf` on the `DATA` partition!)
+   - **Router IP / SSH:** `192.168.50.1` (`ssh root@192.168.50.1`, default password `root`)
 
 ---
 
-## Building and Flashing
+## Configuration (`router.conf` on `DATA` Partition)
 
-This project is configured for **VS Code** with the **Raspberry Pi Pico Extension**.
+Partition 3 (`DATA`, FAT32, 64 MB) holds `router.conf`, which can be edited directly from any PC or macOS/Linux host (or on Pi Zero 2 W via USB Mass Storage when connected directly to a PC):
 
-### Step 1: Build
-1.  Open the project in VS Code.
-2.  Select the target (e.g., `media_app`) in the CMake status bar.
-3.  Click **Build** (or press `F7`).
-
-### Step 2: Flash
-
-#### Option A: Direct USB (Standard)
-*Use this if connecting the Pico W directly to your computer via USB.*
-1.  Hold the **BOOTSEL** button on the Pico W while plugging it in.
-2.  Run the VS Code Task: **"Run media_app (picotool)"**.
-3.  *Alternative:* Drag and drop `build/media_app.uf2` onto the `RPI-RP2` drive.
-
-#### Option B: Debug Probe / OpenOCD (Advanced)
-*Use this if using a Raspberry Pi Debug Probe connected to the SWD pins.*
-
-**⚠️ Critical Driver Setup:**
-If OpenOCD fails with `unable to find a matching CMSIS-DAP device` or `could not claim interface`, you must update the driver:
-1.  Plug in the Debug Probe.
-2.  Download and run **Zadig**.
-3.  Select **Options > List All Devices**.
-4.  Find **"CMSIS-DAP v2 (Interface 0)"** (or similar). **Do not** select Interface 1 (Serial).
-5.  Set the driver to **WinUSB** and click **Reinstall Driver**.
-
-**To Flash:**
-1.  Run the VS Code Task: **"Flash media_app (openocd)"**.
-
----
-
-## Architecture Design
-
-### Firmware (C++)
-* **Dual-Profile Bluetooth:**
-    * **Normal Mode:** Exposes HID Service (Keyboard/Consumer Control).
-    * **Setup Mode:** Exposes a custom GATT Service for Wi-Fi provisioning.
-    * Switching relies on a "Magic Byte" in the Watchdog Scratch register to persist state across soft reboots.
-* **Producer-Consumer Pattern:**
-    * **Producer (ISR):** The TCP receive callback runs in an interrupt context. It validates the CRC of incoming "Tiles" and pushes them into a thread-safe `m_tile_queue`.
-    * **Consumer (Main Loop):** The main loop pulls tiles from the queue and draws them. It only sends an **ACK** to the host when it is ready for more data.
-* **Cooperative Multitasking:**
-    * The system uses a single `while(true)` loop.
-    * Blocking operations (like drawing 76,800 pixels) explicitly yield via `cyw43_arch_poll()` every 64 pixels to keep the Wi-Fi and Bluetooth stacks alive.
-
-### Host (Python)
-* **Diff & Tile Algorithm:**
-    * The script keeps a copy of the previous frame.
-    * It calculates the bounding box of changed pixels (the "Diff").
-    * It slices this area into 8KB "Tiles" (payloads).
-    * It waits for an application-level `ACK` from the Pico before sending the next tile, ensuring 100% reliability.
-
-## Hosting python script using Buildroot cooked IOT image
-
-### 1. Build the Image
-The project includes a helper script to automate the Buildroot setup and compilation:
-
-```bash
-./scripts/build_pi_image.sh
+```ini
+MODE=router             # router (Ethernet->WiFi AP) or client (wpa_supplicant using wifi.conf)
+WAN_IFACE=eth0          # eth0 (Pi4/Pi3) or auto (scans eth*/en*/usb*)
+LAN_IFACE=wlan0
+AP_SSID=Pi4-Router
+AP_PASS=pirouter1234
+AP_COUNTRY=DE
+AP_BAND=5g              # 5g (Pi4 / Pi3B+) or 2.4g (Pi3 / Pi Zero 2 W)
+AP_CHANNEL=36
+LAN_IP=192.168.50.1
+LAN_PREFIX=24
+LAN_NETMASK=255.255.255.0
+DHCP_START=192.168.50.10
+DHCP_END=192.168.50.100
+DHCP_LEASE=12h
+DNS_FALLBACK_1=1.1.1.1
+DNS_FALLBACK_2=8.8.8.8
+WAN_SSH=0               # 0 = block SSH from WAN (recommended), 1 = allow SSH on WAN port 22
+ENABLE_BLE=0            # 0 = off (max Wi-Fi performance), 1 = start ble_daemon
 ```
 
-This script will:
-1.  Clone the required Buildroot branch (if missing).
-2.  Configure it using the custom `raspberrypizero2w_64` defconfig.
-3.  Build the system image.
+> **Security:** Change `AP_PASS` and the `root` SSH password before deploying on untrusted networks. Leave `WAN_SSH=0` unless you intentionally expose SSH on the WAN interface.
 
-**Output:** `output/images/sdcard.img`
+---
 
-### 2. Flash & Wi-Fi Setup
-1.  Flash `output/images/sdcard.img` to an SD card (using Raspberry Pi Imager, Etcher, or `dd`).
-2.  To configure Wi-Fi, mount the SD card (or connect the Pi Zero 2W via USB if configured as a gadget).
-3.  Create or edit `wifi.conf` on the **Data Partition** (which appears as a USB Drive when connected to PC):
-    ```text
-    country=DE
-    update_config=1
+## Partition Layout & Runtime Behavior
 
-    network={
-        ssid="your_ssid"
-        psk="your_password"
-        key_mgmt=WPA-PSK
-    }
-    ```
+- **Partition 1 (`BOOT`, 64 MB FAT32):** Kernel (`Image`), DTBs, overlays, Raspberry Pi firmware, `config.txt`, `cmdline.txt`.
+- **Partition 2 (`rootfs`, RO SquashFS ZSTD):** Immutable root filesystem — safe against sudden power loss.
+- **Partition 3 (`DATA`, 64 MB FAT32):** Read-write config & entropy storage (`router.conf`, optional `wifi.conf`, `seedrng/`). Copied into `/tmp` on boot so `/mnt/data` can remain unmounted cleanly.
 
-### 3. Application Configuration (Autodiscovery)
-The Python host application (`display_manager.py`) is installed to `/opt/pico_display/`.
+### Pi Zero 2 W USB OTG Dual-Role Behavior
+- **USB-to-Ethernet adapter attached (Host Mode):** `S91usbgadget` automatically detects host devices under `/sys/bus/usb/devices/1-*`, skips USB gadget setup, and keeps `/mnt/data` available locally while `S90network` routes WAN traffic over the USB Ethernet interface (`WAN_IFACE=auto`).
+- **Connected directly to a PC (Device/Gadget Mode):** Exposes a USB serial console (`ttyGS0`) plus the `DATA` partition as a USB Mass Storage drive for editing `router.conf`.
 
-*   **Autodiscovery:** The application automatically finds the Pico W via UDP broadcast (`PICO_DISCOVER`). You do **not** need to set the IP manually in `config.py` unless discovery fails.
-*   **Location & Settings:** 
-    *   **BLE Method:** Use the "Gateway Setup" Web Interface (connected via Bluetooth) to set location. This saves to `config.json`.
-    *   **Manual Method:** Edit `config.json` on the USB Data Partition:
-    ```json
-    {
-        "name": "Nuremberg",
-        "lat": 49.45,
-        "lon": 11.08
-    }
-    ```
+### Inspecting Router Health
+Run `router-status` on the Pi console or over SSH (`ssh root@192.168.50.1 router-status`) to view CPU temperature/frequency, WAN/LAN link status, connected Wi-Fi stations, active DHCP leases, and NAT packet counters.
 
-## New Features (v2.0)
+---
 
-### 1. Smart USB Storage & Console
-The device now intelligently manages the USB connection:
-- **PC Connection**: When connected to a computer, it exposes:
-    - **USB Mass Storage**: The Data Partition (`/dev/mmcblk0p3`) appears as a USB Drive. You can edit `wifi.conf` or `config.json` directly.
-    - **Serial Console**: A shell is available on `ttyGS0` (accessible via `screen /dev/ttyACM0 115200` on host).
-    - **Note**: In this mode, local access to the data partition is disabled to prevent corruption.
-- **Power-Only / Wall Adapter**: 
-    - Mass Storage is disabled (shows "No Media").
-    - **Local Provisioning**: The Data Partition is mounted to `/mnt/data`. The system is ready for BLE provisioning.
+## Free-Tier GitHub Actions CI/CD
 
-### 2. Partition Layout
-- **Boot (`/boot`)**: Read-only system boot files. Now also stores `seedrng` entropy for reliable random number generation across reboots.
-- **RootFS**: Read-only SquashFS.
-- **Data (`/mnt/data`)**: Read-Write vFAT partition. Stores:
-    - `wifi.conf`: WPA Supplicant configuration.
-    - `config.json`: Location and Settings.
-
-### 3. BLE Provisioning (GATT)
-
-The project supports provisioning for both firmware targets, but their capabilities differ:
-
-#### A. Pi Gateway (Linux / Pi Zero 2W)
-- **Device Name:** "Gateway Setup"
-- **Service UUID:** `4fafc201-1fb5-459e-8fcc-c5c9c331914b`
-- **Characteristics:**
-    - `0xbeb5...` (Handle `0x0032`): **Read/Write** (SSID & Password)
-    - `0x0000...` (Handle `0x0034`): **Read/Write** (Location/Config JSON)
-- **Features:** Full read/write support, partial save, write buffering.
-
-#### B. Pico Controller (Microcontroller / Pico W)
-- **Device Name:** "Pico Setup"
-- **Service UUID:** `0000FF00-0000-1000-8000-00805F9B34FB`
-- **Characteristics:**
-    - `0xFF01`: **Write-Only** (Wi-Fi Credentials)
-- **Note:** The Pico W firmware uses a lightweight stack and *only* supports Wi-Fi credential provisioning. It does not support location configuration or reading back saved data.
+The [Buildroot workflow](file:///home/antigravity/arunj123/pi_image/.github/workflows/buildroot_build.yml) is engineered to stay within GitHub Actions free-tier runner disk, runtime, and 10 GB repository cache limits:
+- **Path-filtered matrix:** Editing `pi4/` only builds `pi4`; editing `pi3/` only builds `pi3`; editing `pi0/` only builds `pi0`; shared changes build all three in parallel.
+- **Shared downloads & compressed ccache:** A single `dl/` cache (~450 MB) serves all three boards, and `cortex-a53` `ccache` objects are shared between `pi3` and `pi0`.
+- **Lean router kernel & package set:** Unused desktop/media subsystems (`DRM`, `SOUND`, `MEDIA`, `STAGING`, network filesystems, `FTRACE`) and Python/graphics stacks are disabled to keep cold builds fast and compressed `.img.xz` artifacts small.
+- **Manual trigger (`workflow_dispatch`):** Select `all`, `pi4`, `pi3`, or `pi0`, and optionally toggle `build_sdk` to generate a cross-compilation SDK tarball on demand.

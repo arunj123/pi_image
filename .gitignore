@@ -1,6 +1,6 @@
-build
-output
-buildroot
-__pycache__/
-current_display.png
-pi_gateway/board/overlay/etc/wifi_defaults.conf
+output/
+buildroot/
+dl/
+*.img
+*.img.xz
+pi_gateway/board/common/overlay/etc/wifi_defaults.conf

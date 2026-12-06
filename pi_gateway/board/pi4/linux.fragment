@@ -1,0 +1,10 @@
+# Raspberry Pi 4 (BCM2711 / Cortex-A72) Hardware Fragment
+# Keeps PCIe, BCMGENET Gigabit Ethernet, and xHCI USB 3.0; drops legacy Zero/Pi3 USB OTG/Gadget.
+
+CONFIG_PCI=y
+CONFIG_PCIE_BRCMSTB=y
+CONFIG_BCMGENET=y
+CONFIG_USB_XHCI_HCD=y
+CONFIG_USB_XHCI_PCI=y
+# CONFIG_USB_DWCOTG is not set
+# CONFIG_USB_GADGET is not set

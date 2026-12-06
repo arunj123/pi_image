@@ -1,0 +1,417 @@
+#!/bin/sh
+
+DATA_DIR="/mnt/data"
+ROUTER_CONF="$DATA_DIR/router.conf"
+WIFI_CONF="$DATA_DIR/wifi.conf"
+DEFAULT_ROUTER_CONF="/etc/router_defaults.conf"
+DHCP_SCRIPT="/usr/share/udhcpc/default.script"
+
+log() {
+    echo "[NET] $1"
+}
+
+apply_sysctls() {
+    for f in /etc/sysctl.d/*.conf; do
+        [ -f "$f" ] && sysctl -p "$f" >/dev/null 2>&1 || true
+    done
+}
+
+enable_rps() {
+    iface="$1"
+    for q in /sys/class/net/"$iface"/queues/rx-*/rps_cpus; do
+        [ -w "$q" ] && echo f > "$q" 2>/dev/null || true
+    done
+}
+
+render_default_router_conf() {
+    dest="$1"
+    if [ -f "$DEFAULT_ROUTER_CONF" ]; then
+        sed \
+            -e "s|^WAN_IFACE=.*|WAN_IFACE=${DEFAULT_WAN_IFACE:-eth0}|" \
+            -e "s|^AP_SSID=.*|AP_SSID=${DEFAULT_AP_SSID:-Pi-Router}|" \
+            -e "s|^AP_BAND=.*|AP_BAND=${DEFAULT_AP_BAND:-2.4g}|" \
+            -e "s|^AP_CHANNEL=.*|AP_CHANNEL=${DEFAULT_AP_CHANNEL:-6}|" \
+            "$DEFAULT_ROUTER_CONF" > "$dest"
+    else
+        cat > "$dest" <<EOF
+MODE=router
+WAN_IFACE=${DEFAULT_WAN_IFACE:-eth0}
+LAN_IFACE=wlan0
+AP_SSID=${DEFAULT_AP_SSID:-Pi-Router}
+AP_PASS=pirouter1234
+AP_COUNTRY=DE
+AP_BAND=${DEFAULT_AP_BAND:-2.4g}
+AP_CHANNEL=${DEFAULT_AP_CHANNEL:-6}
+LAN_IP=192.168.50.1
+LAN_PREFIX=24
+LAN_NETMASK=255.255.255.0
+DHCP_START=192.168.50.10
+DHCP_END=192.168.50.100
+DHCP_LEASE=12h
+DNS_FALLBACK_1=1.1.1.1
+DNS_FALLBACK_2=8.8.8.8
+WAN_SSH=0
+ENABLE_BLE=0
+EOF
+    fi
+}
+
+load_data_partition() {
+    log "Waiting for Data Partition (/dev/mmcblk0p3)..."
+    TIMEOUT=0
+    while [ ! -b "/dev/mmcblk0p3" ]; do
+        sleep 1
+        TIMEOUT=$((TIMEOUT + 1))
+        mdev -s
+        if grep -q "mmcblk0p3" /proc/partitions; then
+            mknod /dev/mmcblk0p3 b 179 3 2>/dev/null || true
+        fi
+        if [ "$TIMEOUT" -ge 60 ]; then
+            log "ERROR: Data partition /dev/mmcblk0p3 not found!"
+            cat /proc/partitions
+            break
+        fi
+    done
+
+    if [ -b "/dev/mmcblk0p3" ]; then
+        mkdir -p "$DATA_DIR"
+        if mountpoint -q "$DATA_DIR"; then
+            umount -f "$DATA_DIR" 2>/dev/null || true
+        fi
+
+        fsck.vfat -a -w /dev/mmcblk0p3 >/dev/null 2>&1 || true
+        if mount -o rw /dev/mmcblk0p3 "$DATA_DIR"; then
+            mkdir -p "$DATA_DIR/seedrng" 2>/dev/null || true
+            seedrng || true
+
+            if [ ! -f "$ROUTER_CONF" ]; then
+                log "Initializing default router.conf on Data Partition..."
+                render_default_router_conf "$ROUTER_CONF"
+            fi
+
+            tr -d '\r' < "$ROUTER_CONF" > /tmp/router.conf
+
+            if [ -f "$WIFI_CONF" ]; then
+                tr -d '\r' < "$WIFI_CONF" > /tmp/wifi.conf
+            fi
+
+            sync
+            umount "$DATA_DIR" 2>/dev/null || true
+            touch /tmp/provisioning_active
+        else
+            log "WARNING: Could not mount /dev/mmcblk0p3; using defaults."
+        fi
+    fi
+
+    if [ ! -f /tmp/router.conf ]; then
+        render_default_router_conf /tmp/router.conf
+    fi
+}
+
+resolve_wan_iface() {
+    requested="$1"
+    lan_if="$2"
+    if [ "$requested" != "auto" ] && [ -n "$requested" ]; then
+        echo "$requested"
+        return 0
+    fi
+
+    wait_sec=0
+    while [ "$wait_sec" -lt 6 ]; do
+        for path in /sys/class/net/*; do
+            iface=$(basename "$path")
+            case "$iface" in
+                lo|"$lan_if") continue ;;
+                eth*|en*|usb*)
+                    echo "$iface"
+                    return 0
+                    ;;
+            esac
+        done
+        sleep 1
+        wait_sec=$((wait_sec + 1))
+    done
+
+    echo "eth0"
+}
+
+write_hostapd_conf() {
+    iface="$1"
+    ssid="$2"
+    pass="$3"
+    country="$4"
+    band="$5"
+    channel="$6"
+
+    if [ "$band" = "5g" ]; then
+        hw_mode="a"
+        ac_line="ieee80211ac=1"
+        [ "$channel" -lt 36 ] 2>/dev/null && channel="36"
+    else
+        hw_mode="g"
+        ac_line=""
+        [ "$channel" -gt 14 ] 2>/dev/null && channel="6"
+    fi
+
+    cat > /tmp/hostapd.conf <<EOF
+interface=${iface}
+driver=nl80211
+country_code=${country}
+ieee80211d=1
+hw_mode=${hw_mode}
+channel=${channel}
+ieee80211n=1
+${ac_line}
+wmm_enabled=1
+ssid=${ssid}
+auth_algs=1
+wpa=2
+wpa_passphrase=${pass}
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+ignore_broadcast_ssid=0
+EOF
+}
+
+start_hostapd() {
+    write_hostapd_conf "$LAN_IFACE" "$AP_SSID" "$AP_PASS" "$AP_COUNTRY" "$AP_BAND" "$AP_CHANNEL"
+    log "Starting hostapd on $LAN_IFACE (SSID: $AP_SSID, band: $AP_BAND, ch: $AP_CHANNEL)..."
+    hostapd -B -P /run/hostapd.pid /tmp/hostapd.conf >/tmp/hostapd.log 2>&1 || true
+    sleep 1
+
+    if [ ! -f /run/hostapd.pid ] || ! kill -0 "$(cat /run/hostapd.pid 2>/dev/null)" 2>/dev/null; then
+        if [ "$AP_BAND" = "5g" ]; then
+            log "WARNING: 5 GHz AP failed to start; falling back to 2.4 GHz (ch 6)."
+            AP_BAND="2.4g"
+            AP_CHANNEL="6"
+            write_hostapd_conf "$LAN_IFACE" "$AP_SSID" "$AP_PASS" "$AP_COUNTRY" "$AP_BAND" "$AP_CHANNEL"
+            hostapd -B -P /run/hostapd.pid /tmp/hostapd.conf >/tmp/hostapd.log 2>&1 || \
+                log "ERROR: hostapd failed to start on 2.4 GHz fallback."
+        else
+            log "ERROR: hostapd failed to start (see /tmp/hostapd.log)."
+        fi
+    fi
+}
+
+setup_firewall() {
+    wan_if="$1"
+    lan_if="$2"
+    wan_ssh="$3"
+
+    log "Configuring NAT and stateful firewall (LAN=$lan_if -> WAN=$wan_if)..."
+    iptables -F
+    iptables -X
+    iptables -t nat -F
+    iptables -t nat -X
+    iptables -t mangle -F
+    iptables -t mangle -X
+
+    iptables -P INPUT DROP
+    iptables -P FORWARD DROP
+    iptables -P OUTPUT ACCEPT
+
+    # Loopback & established return traffic
+    iptables -A INPUT -i lo -j ACCEPT
+    iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    iptables -A INPUT -i "$lan_if" -j ACCEPT
+    iptables -A INPUT -p icmp --icmp-type echo-request -j ACCEPT
+
+    if [ "$wan_ssh" = "1" ]; then
+        iptables -A INPUT -i "$wan_if" -p tcp --dport 22 -j ACCEPT
+    fi
+
+    # Forwarding & NAT masquerade
+    iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    iptables -A FORWARD -i "$lan_if" -o "$wan_if" -j ACCEPT
+    iptables -t nat -A POSTROUTING -o "$wan_if" -j MASQUERADE
+
+    # Clamp TCP MSS to PMTU to avoid path-MTU fragmentation issues
+    iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+}
+
+start_dnsmasq() {
+    lan_if="$1"
+    lan_ip="$2"
+
+    cat > /tmp/dnsmasq.conf <<EOF
+interface=${lan_if}
+listen-address=${lan_ip}
+bind-interfaces
+domain-needed
+bogus-priv
+dhcp-range=${DHCP_START},${DHCP_END},${LAN_NETMASK},${DHCP_LEASE}
+dhcp-option=option:router,${lan_ip}
+dhcp-option=option:dns-server,${lan_ip}
+dhcp-leasefile=/tmp/dnsmasq.leases
+resolv-file=/tmp/resolv.conf
+server=${DNS_FALLBACK_1}
+server=${DNS_FALLBACK_2}
+cache-size=${DNSMASQ_CACHE_SIZE:-1000}
+EOF
+
+    : > /tmp/resolv.conf
+    log "Starting dnsmasq on $lan_if ($lan_ip)..."
+    dnsmasq --conf-file=/tmp/dnsmasq.conf --pid-file=/run/dnsmasq.pid
+}
+
+start_router_mode() {
+    WAN_IFACE=$(resolve_wan_iface "$WAN_IFACE" "$LAN_IFACE")
+    log "Router mode: WAN=$WAN_IFACE, LAN=$LAN_IFACE ($LAN_IP/$LAN_PREFIX)"
+
+    # Bring up WAN and launch background DHCP client (supports hot-plug Ethernet)
+    ip link set "$WAN_IFACE" up 2>/dev/null || true
+    enable_rps "$WAN_IFACE"
+    if [ -x "$DHCP_SCRIPT" ]; then
+        udhcpc -b -t 5 -T 2 -i "$WAN_IFACE" -p "/run/udhcpc.${WAN_IFACE}.pid" -s "$DHCP_SCRIPT" >/dev/null 2>&1 || true
+    else
+        log "ERROR: DHCP script missing at $DHCP_SCRIPT"
+    fi
+
+    # Configure regulatory domain and LAN Wi-Fi interface
+    iw reg set "$AP_COUNTRY" >/dev/null 2>&1 || true
+    ip addr flush dev "$LAN_IFACE" 2>/dev/null || true
+    ip addr add "${LAN_IP}/${LAN_PREFIX}" dev "$LAN_IFACE"
+    ip link set "$LAN_IFACE" up
+    iw dev "$LAN_IFACE" set power_save off >/dev/null 2>&1 || true
+    enable_rps "$LAN_IFACE"
+
+    start_hostapd
+    start_dnsmasq "$LAN_IFACE" "$LAN_IP"
+    setup_firewall "$WAN_IFACE" "$LAN_IFACE" "$WAN_SSH"
+
+    cat > /tmp/router.state <<EOF
+MODE=router
+BOARD_NAME=${BOARD_NAME:-unknown}
+WAN_IFACE=${WAN_IFACE}
+LAN_IFACE=${LAN_IFACE}
+LAN_IP=${LAN_IP}
+AP_SSID=${AP_SSID}
+AP_BAND=${AP_BAND}
+AP_CHANNEL=${AP_CHANNEL}
+EOF
+}
+
+start_client_mode() {
+    log "Client mode on $LAN_IFACE..."
+    if [ ! -f /tmp/wifi.conf ]; then
+        printf 'country=%s\nupdate_config=1\n\nnetwork={\n\tssid="YOUR_SSID"\n\tpsk="YOUR_PASS"\n\tkey_mgmt=WPA-PSK\n}\n' "${AP_COUNTRY:-DE}" > /tmp/wifi.conf
+    fi
+
+    ip link set "$LAN_IFACE" up 2>/dev/null || true
+    enable_rps "$LAN_IFACE"
+    wpa_supplicant -B -i "$LAN_IFACE" -c /tmp/wifi.conf -f /tmp/wpa.log -t
+    sleep 3
+
+    if [ -x "$DHCP_SCRIPT" ]; then
+        udhcpc -b -t 5 -T 2 -i "$LAN_IFACE" -p "/run/udhcpc.${LAN_IFACE}.pid" -s "$DHCP_SCRIPT" >/dev/null 2>&1 || true
+    fi
+
+    cat > /tmp/router.state <<EOF
+MODE=client
+BOARD_NAME=${BOARD_NAME:-unknown}
+WAN_IFACE=${LAN_IFACE}
+LAN_IFACE=${LAN_IFACE}
+LAN_IP=
+AP_SSID=
+AP_BAND=
+AP_CHANNEL=
+EOF
+}
+
+start() {
+    log "--------------------------------"
+    log "Raspberry Pi Router Boot Script Starting..."
+
+    [ -f /etc/board.conf ] && . /etc/board.conf
+    apply_sysctls
+    load_data_partition
+
+    # Set defaults, then source /tmp/router.conf
+    MODE="router"
+    WAN_IFACE="${DEFAULT_WAN_IFACE:-eth0}"
+    LAN_IFACE="wlan0"
+    AP_SSID="${DEFAULT_AP_SSID:-Pi-Router}"
+    AP_PASS="pirouter1234"
+    AP_COUNTRY="DE"
+    AP_BAND="${DEFAULT_AP_BAND:-2.4g}"
+    AP_CHANNEL="${DEFAULT_AP_CHANNEL:-6}"
+    LAN_IP="192.168.50.1"
+    LAN_PREFIX="24"
+    LAN_NETMASK="255.255.255.0"
+    DHCP_START="192.168.50.10"
+    DHCP_END="192.168.50.100"
+    DHCP_LEASE="12h"
+    DNS_FALLBACK_1="1.1.1.1"
+    DNS_FALLBACK_2="8.8.8.8"
+    WAN_SSH="0"
+    ENABLE_BLE="0"
+
+    [ -f /tmp/router.conf ] && . /tmp/router.conf
+
+    if [ -c /dev/hwrng ]; then
+        rngd -r /dev/hwrng >/dev/null 2>&1 || log "Warning: rngd failed to start"
+    fi
+
+    log "Loading Wi-Fi driver..."
+    modprobe brcmfmac 2>/dev/null || true
+
+    wait_wifi=0
+    while [ ! -d "/sys/class/net/$LAN_IFACE" ] && [ "$wait_wifi" -lt 10 ]; do
+        sleep 1
+        wait_wifi=$((wait_wifi + 1))
+    done
+
+    if [ ! -d "/sys/class/net/$LAN_IFACE" ]; then
+        log "WARNING: Wi-Fi interface $LAN_IFACE not found after 10s."
+    fi
+
+    if [ "$MODE" = "client" ]; then
+        start_client_mode
+    else
+        start_router_mode
+    fi
+
+    log "Network startup complete."
+}
+
+stop() {
+    log "Stopping network services..."
+    [ -f /run/dnsmasq.pid ] && kill "$(cat /run/dnsmasq.pid)" 2>/dev/null || killall dnsmasq 2>/dev/null || true
+    [ -f /run/hostapd.pid ] && kill "$(cat /run/hostapd.pid)" 2>/dev/null || killall hostapd 2>/dev/null || true
+    killall wpa_supplicant 2>/dev/null || true
+    killall udhcpc 2>/dev/null || true
+    rm -f /run/dnsmasq.pid /run/hostapd.pid /run/udhcpc.*.pid
+
+    iptables -F 2>/dev/null || true
+    iptables -t nat -F 2>/dev/null || true
+    iptables -t mangle -F 2>/dev/null || true
+    iptables -P INPUT ACCEPT 2>/dev/null || true
+    iptables -P FORWARD ACCEPT 2>/dev/null || true
+
+    umount "$DATA_DIR" 2>/dev/null || true
+}
+
+case "$1" in
+    start)
+        start
+        ;;
+    stop)
+        stop
+        ;;
+    restart|reload)
+        stop
+        sleep 1
+        start
+        ;;
+    status)
+        if [ -x /usr/bin/router-status ]; then
+            /usr/bin/router-status
+        elif [ -f /tmp/router.state ]; then
+            cat /tmp/router.state
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|reload|status}"
+        exit 1
+        ;;
+esac

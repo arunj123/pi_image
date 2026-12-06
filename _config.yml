@@ -1,14 +1,9 @@
 exclude:
-  - build/
   - buildroot/
   - output/
+  - dl/
   - pi_gateway/
-  - .vscode/
-  - include/
-  - src/
-  - lib/
-  - cmake/
   - scripts/
-  - config/
-  - generate_local_preview.py
+  - README.md
+  - DEVELOPER_NOTES.md
   - .br2-external.mk

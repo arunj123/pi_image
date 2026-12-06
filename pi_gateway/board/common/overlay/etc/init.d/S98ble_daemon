@@ -1,0 +1,40 @@
+#!/bin/sh
+
+start() {
+    ENABLE_BLE="0"
+    if [ -f /tmp/router.conf ]; then
+        . /tmp/router.conf
+    fi
+
+    if [ -f /tmp/provisioning_active ] && [ "${ENABLE_BLE:-0}" = "1" ]; then
+        echo "Initializing Bluetooth..."
+        modprobe bluetooth 2>/dev/null || true
+        modprobe hci_uart 2>/dev/null || true
+
+        echo "Starting BLE Daemon..."
+        start-stop-daemon -S -b -q -m -p /var/run/ble_daemon.pid --exec /usr/bin/ble_daemon
+    else
+        echo "Skipping BLE Daemon (ENABLE_BLE!=1 or USB Mass Storage mode active)"
+    fi
+}
+
+stop() {
+    echo "Stopping BLE Daemon..."
+    start-stop-daemon -K -q -p /var/run/ble_daemon.pid
+}
+
+case "$1" in
+  start)
+    start
+    ;;
+  stop)
+    stop
+    ;;
+  restart|reload)
+    stop
+    start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+esac

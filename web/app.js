@@ -148,7 +148,7 @@ ui.connectBtn.addEventListener('click', async () => {
     try {
         setStatus('Scanning...');
         bluetoothDevice = await navigator.bluetooth.requestDevice({
-            filters: [{ namePrefix: "Pico" }, { namePrefix: "Gateway" }, { namePrefix: "PiZero" }],
+            filters: [{ namePrefix: "Gateway" }, { namePrefix: "PiZero" }],
             optionalServices: [SERVICE_UUID]
         });
 

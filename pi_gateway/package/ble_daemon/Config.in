@@ -3,9 +3,9 @@ config BR2_PACKAGE_BLE_DAEMON
     depends on BR2_INSTALL_LIBSTDCPP
     depends on BR2_TOOLCHAIN_HAS_THREADS
     help
-      Custom BLE Daemon for Pico provisioning.
-      
-      Uses Kernel BT stack (BlueZ).
+      Custom BLE Daemon for Raspberry Pi Gateway provisioning.
+
+      Uses direct HCI channel access (HCI_CHANNEL_USER).
 
 comment "ble_daemon needs a toolchain w/ C++, threads"
     depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS
