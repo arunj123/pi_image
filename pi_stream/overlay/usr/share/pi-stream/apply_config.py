@@ -85,6 +85,9 @@ def apply_ssh(enable_ssh: str) -> None:
 
 
 def apply_wifi(ssid: str, password: str, country: str) -> None:
+    run(["rfkill", "unblock", "wifi"])
+    run(["nmcli", "radio", "wifi", "on"])
+
     if country and len(country) == 2 and country.isalpha():
         run(["iw", "reg", "set", country.upper()])
 

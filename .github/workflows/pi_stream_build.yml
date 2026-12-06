@@ -128,6 +128,7 @@ jobs:
             usr/bin/earlyoom \
             usr/bin/growpart \
             usr/bin/nmcli \
+            usr/sbin/wpa_supplicant \
             usr/libexec/bluetooth/bluetoothd \
             etc/systemd/system/pi-stream-control.service \
             etc/systemd/system/pi-stream-ble-prov.service \
