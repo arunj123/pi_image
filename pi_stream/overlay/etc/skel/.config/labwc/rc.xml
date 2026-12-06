@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <gap>0</gap>
+    <adaptiveSync>no</adaptiveSync>
+    <reuseOutputMode>yes</reuseOutputMode>
+  </core>
+
+  <theme>
+    <cornerRadius>0</cornerRadius>
+    <keepBorder>no</keepBorder>
+  </theme>
+
+  <keyboard>
+    <default />
+    <keybind key="C-A-t">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="W-Return">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="A-F4">
+      <action name="Close" />
+    </keybind>
+    <keybind key="F11">
+      <action name="ToggleFullscreen" />
+    </keybind>
+  </keyboard>
+</labwc_config>

@@ -117,3 +117,74 @@ cd ~/pi-sdk && ./relocate-sdk.sh
 source ~/pi-sdk/environment-setup
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=~/pi-sdk/share/buildroot/toolchainfile.cmake
 ```
+
+---
+
+## 7. Raspberry Pi 4 Streaming Browser (`pi_stream/`) Architecture
+
+### Directory Layout
+```text
+pi_stream/
+├── config/
+│   ├── packages.list                  # Base Debian Trixie + RPi OS arm64 packages (browsers added dynamically)
+│   └── genimage.cfg.in                # Deterministic MBR disk signature 0x50495354 (256M FAT32 boot + ext4 rootfs)
+├── boot/
+│   ├── config.txt                     # arm_64bit=1, auto_initramfs=1, arm_boost=1, vc4-kms-v3d,cma-512
+│   ├── cmdline.txt                    # PARTUUID=50495354-02, 1080p@60 default DRM mode
+│   └── stream.conf                    # Boot-partition user overrides (BROWSER, WIFI_*, DISPLAY_MODE, AUDIO_OUTPUT)
+├── hooks/
+│   └── customize.sh                   # Inside-chroot setup: media user, locales, services, keyrings, /boot/firmware staging
+├── overlay/
+│   ├── etc/
+│   │   ├── greetd/config.toml         # Autologin `media` directly into Wayland `labwc`
+│   │   ├── skel/.config/labwc/        # Borderless maximized window rules & autostart launcher
+│   │   ├── bluetooth/{main,input}.conf # Dual-mode HID + BLE + AutoConnect profiles
+│   │   ├── chromium/policies/managed/ # Managed browser performance & UX defaults
+│   │   ├── opt/chrome/policies/managed/
+│   │   ├── systemd/zram-generator.conf & default/earlyoom & sysctl.d/99-pi-stream.conf
+│   │   └── systemd/system/            # pi-stream-{resize,apply-config,control,ble-prov}.service
+│   ├── usr/local/bin/
+│   │   ├── pi-stream-resize.sh        # One-shot online growpart + resize2fs on first boot
+│   │   ├── stream-apply-config.sh     # Calls apply_config.py for /boot/firmware/{stream,wifi}.conf
+│   │   ├── start-browser.sh           # Launches Wayland Chromium/Chrome landing on http://127.0.0.1:8080
+│   │   └── stream-status              # Health check CLI (temp, throttled bits, memory, disk, services)
+│   ├── usr/share/{chromium,../opt/google/chrome}/extensions/ # enhanced-h264ify, uBlock Lite, SponsorBlock JSONs
+│   └── usr/share/pi-stream/
+│       ├── config_util.py             # stream.conf + wpa_supplicant wifi.conf parser
+│       ├── apply_config.py            # Applies boot-partition settings, NM Wi-Fi profiles, timezone, display, audio
+│       ├── ble_prov.py                # BlueZ D-Bus GATT Wi-Fi provisioning (PiStream-<id>, web/app.js UUIDs)
+│       ├── bt_agent.py                # BlueZ D-Bus Agent1 surfacing keyboard PIN/Passkey prompts to Web UI
+│       ├── control_server.py          # Stdlib HTTP API + control center backend (port 8080)
+│       └── static/                    # Safe DOM Web Control Panel & streaming launcher UI
+└── tests/
+    └── test_stream_services.py        # Unit tests for config parsing, auth tokens, BLE chunk assembly, control API
+```
+
+### Why `mmdebstrap` + `genimage` (and Trixie `sqv` Handling)
+- Cross-compiling full Chromium + Widevine + Mesa V3D + PipeWire in Buildroot is slow and breaks Widevine binary ABI compatibility. Using `mmdebstrap` builds a minimal ~2–3 GB Debian 13 (Trixie) + Raspberry Pi OS `arm64` image in ~10–15 minutes natively on `ubuntu-24.04-arm` via [pi_stream_build.yml](file:///home/antigravity/arunj123/pi_image/.github/workflows/pi_stream_build.yml).
+- Debian 13 `sqv` rejects legacy SHA-1 keys (including the older `raspberrypi.gpg.key`), so [build_pi_stream.sh](file:///home/antigravity/arunj123/pi_image/scripts/build_pi_stream.sh) fetches the latest `raspberrypi-archive-keyring_*_all.deb` from `archive.raspberrypi.com`, extracts its SHA-256-clean keyring, installs both `chromium` + `libwidevinecdm0` and official Google Chrome ARM64 (`dl.google.com/linux/chrome/deb/` + direct `.deb` fallback), and cleans APT caches afterwards.
+
+### Dynamic Minimal Sizing & Online First-Boot Expand
+- `scripts/build_pi_stream.sh` calculates `EXT4_MB` dynamically from actual rootfs usage (`USED_MB + 15% + 256 MB`, aligned to 32 MB) rather than padding a multi-gigabyte sparse image.
+- `genimage` uses deterministic MBR disk signature `0x50495354`, so `PARTUUID=50495354-01` (`PI_BOOT`, 256 MB FAT32 with `-s 4` 2 KiB clusters) and `PARTUUID=50495354-02` (`PI_ROOT`, ext4) remain valid after flashing to any SD card or USB drive and after partition expansion.
+- On first boot, `pi-stream-resize.service` runs [pi-stream-resize.sh](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/local/bin/pi-stream-resize.sh) (`growpart` + online `resize2fs`) and leaves `/var/lib/pi-stream/resized.done`.
+
+### Service Architecture
+- **Display & Browser:** `greetd` starts `labwc` as user `media`; `labwc` (`autostart`) applies any `DISPLAY_MODE` via `wlr-randr` and launches [start-browser.sh](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/local/bin/start-browser.sh) cleanly with `--ozone-platform=wayland` and pause/resume coordination during browser switching.
+- **Configuration & Control Panel:** `pi-stream-apply-config.service` imports `stream.conf` / `wifi.conf` before networking and `NetworkManager` settle; `pi-stream-control.service` exposes the stdlib HTTP UI/API on port `8080`, paired with [bt_agent.py](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/share/pi-stream/bt_agent.py) on BlueZ D-Bus so Bluetooth keyboard PINs appear directly in the browser UI.
+- **BLE Provisioning:** `pi-stream-ble-prov.service` registers a BlueZ GATT service matching [web/app.js](file:///home/antigravity/arunj123/pi_image/web/app.js) UUIDs (`4fafc201-...`, `beb5483e-...`) and coexists cleanly on the shared `bluetoothd` daemon alongside paired HID keyboards/mice and PipeWire A2DP audio.
+
+### Local Validation & On-Device Checks
+```bash
+# Host unit tests & syntax checks
+python3 -m unittest discover -s pi_stream/tests -v
+
+# Full arm64 image build
+sudo ./scripts/build_pi_stream.sh --browser both
+
+# On-device verification over SSH or terminal
+stream-status
+# In Chromium/Chrome address bar:
+#   chrome://gpu        -> check WebGL, Vulkan/ANGLE, and Video Decode status
+#   chrome://components -> verify Widevine Content Decryption Module version
+```

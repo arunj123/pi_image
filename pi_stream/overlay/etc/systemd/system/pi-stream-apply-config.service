@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply /boot/firmware/stream.conf settings for Pi Stream
+After=local-fs.target NetworkManager.service pi-stream-resize.service
+Before=greetd.service pi-stream-control.service pi-stream-ble-prov.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/stream-apply-config.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

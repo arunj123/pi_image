@@ -1,0 +1,25 @@
+# Raspberry Pi 4 Streaming Browser Boot Configuration
+
+# 1. 64-bit Kernel & Initramfs
+arm_64bit=1
+auto_initramfs=1
+
+# 2. CPU Boost (enables 1.8 GHz on supported Pi 4B Rev 1.4+ / Pi 400)
+arm_boost=1
+
+# 3. Full KMS DRM/V3D Graphics + 512MB CMA for smooth 1080p video decoding
+dtoverlay=vc4-kms-v3d,cma-512
+max_framebuffers=2
+disable_fw_kms_setup=1
+disable_overscan=1
+
+# 4. HDMI & Analog Audio
+dtparam=audio=on
+
+# 5. Fast Boot
+boot_delay=0
+disable_splash=1
+
+[pi4]
+# Keep 1080p@60 default snappy; set to 1 only if forcing 4K@60 output
+hdmi_enable_4kp60=0

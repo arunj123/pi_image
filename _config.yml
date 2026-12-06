@@ -3,6 +3,7 @@ exclude:
   - output/
   - dl/
   - pi_gateway/
+  - pi_stream/
   - scripts/
   - README.md
   - DEVELOPER_NOTES.md

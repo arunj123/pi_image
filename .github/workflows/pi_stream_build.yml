@@ -1,0 +1,159 @@
+name: Pi 4 Streaming Browser Image Build
+
+on:
+  push:
+    branches: [ master, main, 'feat/**' ]
+    paths:
+      - 'pi_stream/**'
+      - 'scripts/build_pi_stream.sh'
+      - '.github/workflows/pi_stream_build.yml'
+  pull_request:
+    branches: [ master, main ]
+    paths:
+      - 'pi_stream/**'
+      - 'scripts/build_pi_stream.sh'
+      - '.github/workflows/pi_stream_build.yml'
+  workflow_dispatch:
+    inputs:
+      browser:
+        description: 'Browser(s) to bundle in the Pi 4 Streaming image'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - chromium
+          - chrome
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Scripts, Policies & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Syntax Check Shell Scripts
+        run: |
+          sh -n pi_stream/overlay/usr/local/bin/pi-stream-resize.sh
+          sh -n pi_stream/overlay/usr/local/bin/stream-apply-config.sh
+          sh -n pi_stream/overlay/usr/local/bin/start-browser.sh
+          sh -n pi_stream/overlay/usr/local/bin/stream-status
+          sh -n pi_stream/overlay/etc/skel/.config/labwc/autostart
+          bash -n pi_stream/hooks/customize.sh
+          bash -n scripts/build_pi_stream.sh
+
+      - name: Validate Python Modules & Unit Tests
+        run: |
+          python3 -m py_compile \
+            pi_stream/overlay/usr/share/pi-stream/config_util.py \
+            pi_stream/overlay/usr/share/pi-stream/apply_config.py \
+            pi_stream/overlay/usr/share/pi-stream/ble_prov.py \
+            pi_stream/overlay/usr/share/pi-stream/bt_agent.py \
+            pi_stream/overlay/usr/share/pi-stream/control_server.py
+          python3 -m unittest discover -s pi_stream/tests -v
+
+      - name: Validate JSON Policies, Extensions & JS
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          for p in sorted(pathlib.Path("pi_stream").rglob("*.json")):
+              json.loads(p.read_text(encoding="utf-8"))
+              print(f"OK JSON: {p}")
+          PY
+          node --check pi_stream/overlay/usr/share/pi-stream/static/app.js
+          node --check web/app.js
+
+  build:
+    name: Build Pi 4 Streaming Image (${{ inputs.browser || 'both' }})
+    needs: [validate]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Image Builder Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            mmdebstrap \
+            genimage \
+            dosfstools \
+            mtools \
+            e2fsprogs \
+            fdisk \
+            gnupg \
+            ca-certificates \
+            curl \
+            xz-utils \
+            python3 \
+            debian-archive-keyring
+
+      - name: Build Pi 4 Streaming Image
+        env:
+          BROWSER_CHOICE: ${{ inputs.browser || 'both' }}
+        run: |
+          sudo ./scripts/build_pi_stream.sh --browser "${BROWSER_CHOICE}"
+
+      - name: Verify Partition Table, Boot Files & Rootfs Contents
+        env:
+          BROWSER_CHOICE: ${{ inputs.browser || 'both' }}
+        run: |
+          IMG_DIR="output/pi4-stream/images"
+          IMG="${IMG_DIR}/pi4-stream-sdcard.img"
+          ls -lh "${IMG_DIR}"
+
+          fdisk -l "$IMG"
+          fdisk -l "$IMG" | grep -qi "0x50495354"
+
+          mdir -i "${IMG_DIR}/boot.vfat" ::/
+          for f in start4.elf fixup4.dat kernel8.img bcm2711-rpi-4-b.dtb config.txt cmdline.txt stream.conf; do
+            mdir -i "${IMG_DIR}/boot.vfat" "::/${f}" >/dev/null
+          done
+          mdir -i "${IMG_DIR}/boot.vfat" ::/overlays >/dev/null
+
+          MNT_DIR="$(mktemp -d)"
+          trap 'sudo umount "$MNT_DIR" 2>/dev/null || true; rmdir "$MNT_DIR" 2>/dev/null || true' EXIT
+          sudo mount -o loop,ro "${IMG_DIR}/rootfs.ext4" "$MNT_DIR"
+
+          for req in \
+            usr/bin/labwc \
+            usr/sbin/greetd \
+            usr/bin/pipewire \
+            usr/bin/earlyoom \
+            usr/bin/growpart \
+            usr/bin/nmcli \
+            usr/libexec/bluetooth/bluetoothd \
+            etc/systemd/system/pi-stream-control.service \
+            etc/systemd/system/pi-stream-ble-prov.service \
+            etc/systemd/system/pi-stream-resize.service \
+            etc/systemd/system/pi-stream-apply-config.service \
+            usr/share/chromium/extensions/omkfmpieigblcllmkgbflkikinpkodlk.json \
+            opt/google/chrome/extensions/omkfmpieigblcllmkgbflkikinpkodlk.json
+          do
+            test -e "${MNT_DIR}/${req}" || { echo "Missing in rootfs: ${req}" >&2; exit 1; }
+          done
+
+          if [ "$BROWSER_CHOICE" = "both" ] || [ "$BROWSER_CHOICE" = "chromium" ]; then
+            test -x "${MNT_DIR}/usr/bin/chromium" || { echo "Missing chromium binary" >&2; exit 1; }
+            grep -q "libwidevinecdm0" "${MNT_DIR}/var/lib/dpkg/status" || { echo "Missing libwidevinecdm0 package" >&2; exit 1; }
+          fi
+
+          if [ "$BROWSER_CHOICE" = "both" ] || [ "$BROWSER_CHOICE" = "chrome" ]; then
+            test -e "${MNT_DIR}/opt/google/chrome/google-chrome" || { echo "Missing Google Chrome binary" >&2; exit 1; }
+            test -e "${MNT_DIR}/opt/google/chrome/WidevineCdm/_platform_specific/linux_arm64/libwidevinecdm.so" || { echo "Missing Chrome ARM64 Widevine" >&2; exit 1; }
+          fi
+
+      - name: Upload Pi 4 Streaming SD Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi4-stream-sdcard-image
+          retention-days: 14
+          path: |
+            output/pi4-stream/images/pi4-stream-sdcard.img.xz
+            output/pi4-stream/images/pi4-stream-sdcard.img.xz.sha256

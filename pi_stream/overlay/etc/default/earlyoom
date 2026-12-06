@@ -1,0 +1,1 @@
+EARLYOOM_ARGS="-r 60 -m 5 -s 10 --avoid '(^|/)(systemd|labwc|greetd|pipewire|wireplumber|bluetoothd|NetworkManager|sshd|python3)$' --prefer '(^|/)(chromium|chrome)$'"

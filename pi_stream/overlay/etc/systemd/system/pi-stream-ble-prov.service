@@ -1,0 +1,13 @@
+[Unit]
+Description=Pi Stream BLE Wi-Fi Provisioning Daemon (BlueZ D-Bus)
+After=bluetooth.service NetworkManager.service pi-stream-apply-config.service
+Requires=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/share/pi-stream/ble_prov.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

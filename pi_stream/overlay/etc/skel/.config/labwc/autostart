@@ -1,0 +1,26 @@
+#!/bin/sh
+
+export XDG_CURRENT_DESKTOP=labwc
+export MOZ_ENABLE_WAYLAND=1
+
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
+fi
+
+if [ -r /var/lib/pi-stream/display_mode ]; then
+    MODE="$(tr -d '[:space:]' < /var/lib/pi-stream/display_mode)"
+    if [ -n "$MODE" ] && [ "$MODE" != "auto" ] && command -v wlr-randr >/dev/null 2>&1; then
+        i=0
+        while [ "$i" -lt 10 ]; do
+            OUT_NAME="$(wlr-randr 2>/dev/null | awk '/^HDMI-/{print $1; exit}')"
+            if [ -n "$OUT_NAME" ]; then
+                wlr-randr --output "$OUT_NAME" --mode "$MODE" >/dev/null 2>&1 || true
+                break
+            fi
+            i=$((i + 1))
+            sleep 0.3
+        done
+    fi
+fi
+
+/usr/local/bin/start-browser.sh &

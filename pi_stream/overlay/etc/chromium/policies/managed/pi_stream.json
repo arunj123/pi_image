@@ -1,0 +1,35 @@
+{
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "TranslateEnabled": true,
+  "BookmarkBarEnabled": true,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": [
+    "http://127.0.0.1:8080"
+  ],
+  "ManagedBookmarks": [
+    {
+      "toplevel_name": "Streaming"
+    },
+    {
+      "name": "Home & Controls",
+      "url": "http://127.0.0.1:8080"
+    },
+    {
+      "name": "YouTube",
+      "url": "https://www.youtube.com"
+    },
+    {
+      "name": "Netflix",
+      "url": "https://www.netflix.com"
+    },
+    {
+      "name": "Prime Video",
+      "url": "https://www.primevideo.com"
+    },
+    {
+      "name": "JioHotstar",
+      "url": "https://www.hotstar.com"
+    }
+  ]
+}

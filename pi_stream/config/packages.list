@@ -1,0 +1,81 @@
+# Raspberry Pi 4 Streaming Browser Appliance — Base Package List (Debian 13 Trixie + RPi OS arm64)
+# Browsers (chromium + libwidevinecdm0, google-chrome-stable) are added dynamically by scripts/build_pi_stream.sh
+# based on --browser [both|chromium|chrome].
+
+# --- Core System, Boot & Raspberry Pi 4 Firmware/Kernel ---
+systemd
+systemd-sysv
+dbus
+dbus-user-session
+sudo
+udev
+locales
+tzdata
+ca-certificates
+gnupg
+curl
+wget
+iproute2
+iputils-ping
+openssh-server
+avahi-daemon
+nano
+less
+procps
+psmisc
+rfkill
+iw
+wireless-regdb
+raspberrypi-archive-keyring
+raspi-firmware
+linux-image-rpi-v8
+firmware-brcm80211
+bluez-firmware
+raspi-utils-core
+initramfs-tools
+
+# --- First-Boot Resize & Anti-Freeze Memory Management ---
+cloud-guest-utils
+e2fsprogs
+fdisk
+parted
+systemd-zram-generator
+earlyoom
+
+# --- Networking & Bluetooth ---
+network-manager
+bluez
+bluez-tools
+python3
+python3-dbus
+python3-gi
+gir1.2-glib-2.0
+
+# --- Wayland Display & Pi 4 V3D/VC4 Graphics ---
+labwc
+greetd
+seatd
+wlr-randr
+foot
+mesa-vulkan-drivers
+libgl1-mesa-dri
+libgles2
+libegl1
+libgbm1
+xdg-utils
+xwayland
+
+# --- Audio, Bluetooth Audio & HDMI-CEC ---
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+libspa-0.2-bluetooth
+alsa-utils
+cec-utils
+
+# --- Fonts (Latin, UI, Emoji & Indic for YouTube / Hotstar) ---
+fonts-noto-core
+fonts-noto-ui-core
+fonts-noto-color-emoji
+fonts-dejavu-core

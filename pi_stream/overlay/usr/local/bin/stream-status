@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+echo "=== Pi 4 Stream Status ==="
+echo "Hostname   : $(hostname)"
+echo "Kernel     : $(uname -r) ($(uname -m))"
+echo "Uptime     : $(uptime -p 2>/dev/null || uptime)"
+
+if command -v vcgencmd >/dev/null 2>&1; then
+    echo "CPU Temp   : $(vcgencmd measure_temp 2>/dev/null || echo 'N/A')"
+    echo "Throttled  : $(vcgencmd get_throttled 2>/dev/null || echo 'N/A')"
+fi
+
+BROWSER="chromium"
+[ -f /var/lib/pi-stream/browser ] && BROWSER="$(cat /var/lib/pi-stream/browser)"
+echo "Browser    : ${BROWSER}"
+echo "Memory     :"
+free -h
+echo "Disk (/)   :"
+df -h / /boot/firmware
+echo "Network    :"
+ip -brief addr show
+echo "Services   :"
+for svc in greetd NetworkManager bluetooth pi-stream-control pi-stream-ble-prov earlyoom; do
+    state="$(systemctl is-active "$svc" 2>/dev/null || echo inactive)"
+    printf "  %-22s %s\n" "$svc" "$state"
+done

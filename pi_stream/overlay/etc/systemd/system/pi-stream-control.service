@@ -1,0 +1,13 @@
+[Unit]
+Description=Pi Stream Local Web Control Panel & TV Launcher
+After=network.target NetworkManager.service bluetooth.service pi-stream-apply-config.service
+Wants=NetworkManager.service bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/share/pi-stream/control_server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

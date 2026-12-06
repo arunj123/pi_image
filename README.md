@@ -1,4 +1,41 @@
-# Raspberry Pi Buildroot Router & Gateway Image
+# Raspberry Pi Images (`pi_gateway` & `pi_stream`)
+
+This repository contains two independent Raspberry Pi image families:
+- **Buildroot Router / Gateway (`pi_gateway/`):** Lightweight read-only SquashFS images for **Raspberry Pi 4**, **Raspberry Pi 3**, and **Raspberry Pi Zero 2 W**, tuned per board for low-latency **Ethernet-to-Wi-Fi routing**.
+- **Raspberry Pi 4 Streaming Browser (`pi_stream/`):** A Debian 13 (Trixie) + Raspberry Pi OS ARM64 appliance booting directly into a full-screen Wayland browser (**Chromium + Widevine CDM** and **Google Chrome ARM64**) for smooth YouTube, Netflix, Prime Video, and JioHotstar playback.
+
+---
+
+## Raspberry Pi 4 Streaming Browser (`pi_stream/`)
+
+A minimal, performance-tuned Raspberry Pi 4 image built with `mmdebstrap` + `genimage` on `arm64`:
+- **Direct Wayland Browser Appliance:** Boots via `greetd` autologin (user `media`) into `labwc` Wayland and a maximized browser landing on the local **Web Control Panel & TV Launcher** (`http://127.0.0.1:8080`).
+- **Dual Browser + Widevine DRM Support:** Preinstalls **Raspberry Pi OS patched Chromium** (`libwidevinecdm0`, default — V4L2 H.264 hardware decode and lower thermals) alongside official **Google Chrome ARM64** (built-in Widevine CDM). Switch between them with 1 click in the Web Control Panel or via `stream.conf`.
+- **Preinstalled Removable Extensions:** Automatically provisions `enhanced-h264ify`, `uBlock Origin Lite`, and `SponsorBlock` for both browsers via external extension JSONs (can be disabled/removed anytime).
+- **Anti-Freeze Performance Tuning:** `vc4-kms-v3d,cma-512` DMA buffer allocation, `arm_boost=1`, zram LZ4 swap, `earlyoom`, volatile `journald`, and disabled Wi-Fi power saving.
+- **Minimal Flash Image with Auto-Expand:** Builds the smallest possible ext4 partition dynamically; on first boot `pi-stream-resize.service` expands Partition 2 and resizes ext4 online (`growpart` + `resize2fs`) to fill any SD card or USB drive (>= 4 GB).
+
+### 1. Download or Build `pi_stream`
+- **GitHub Actions (Recommended):** Download `pi4-stream-sdcard.img.xz` and `.sha256` from the latest **Pi 4 Streaming Browser Image Build** workflow artifact (`pi4-stream-sdcard-image`), then flash using Raspberry Pi Imager, Etcher, or `dd`.
+- **Local Build (`arm64` host or `x86_64` with `qemu-user-static`):**
+  ```bash
+  sudo ./scripts/build_pi_stream.sh --browser both   # Options: both | chromium | chrome
+  ```
+  Outputs are written to `output/pi4-stream/images/pi4-stream-sdcard.img` (plus `.img.xz` and `.sha256`).
+
+### 2. Three Ways to Connect Wi-Fi
+1. **Boot Partition Config (`PI_BOOT` FAT32):** Before booting, edit `stream.conf` (`WIFI_SSID=...`, `WIFI_PASS=...`, `WIFI_COUNTRY=DE`) or drop a `wifi.conf` (`wpa_supplicant` style `ssid`/`psk`) on Partition 1 (`PI_BOOT`).
+2. **Bluetooth BLE Provisioning:** Pair from a browser using the repo's [Web Bluetooth configurator](web/index.html) (device name `PiStream-<id>`). BLE provisioning automatically yields when Wi-Fi is online or manually toggled.
+3. **Web Control Panel:** Open `http://127.0.0.1:8080` directly on the Pi (or `http://pi4-stream.local:8080` from another device on the LAN) to scan and join Wi-Fi networks via `nmcli`.
+
+### 3. Bluetooth Peripherals, Audio & Browser Controls
+- **Bluetooth Keyboards, Mice & Speakers:** Scan, pair, trust, and connect HID input devices or A2DP audio sinks from the Web Control Panel. A built-in BlueZ pairing agent displays live 6-digit PIN/Passkey confirmation prompts directly in the Web UI when pairing keyboards.
+- **Audio Output:** Switch cleanly between HDMI (`hdmi0` / `hdmi1`), analog jack, or paired Bluetooth audio devices via PipeWire.
+- **Browser Switching & Diagnostics:** Toggle `Chromium` vs `Google Chrome` in the Web Control Panel (or set `BROWSER=chromium|chrome` in `stream.conf`). Over SSH (`ssh media@pi4-stream.local`, default password `stream`; root `root`), run `stream-status` to inspect temperature, throttling, memory, disk growth, active browser, and service health.
+
+---
+
+# Raspberry Pi Buildroot Router & Gateway Image (`pi_gateway/`)
 
 Lightweight, read-only SquashFS Buildroot images for **Raspberry Pi 4**, **Raspberry Pi 3**, and **Raspberry Pi Zero 2 W**, tuned per board for low-latency **Ethernet-to-Wi-Fi routing**.
 

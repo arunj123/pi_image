@@ -1,0 +1,23 @@
+# Disk image layout for Raspberry Pi 4 Streaming Browser (pi_stream)
+# Uses deterministic MBR disk signature 0x50495354 ("PIST") so PARTUUIDs:
+#   PARTUUID=50495354-01 -> FAT32 BOOT (/boot/firmware)
+#   PARTUUID=50495354-02 -> ext4 rootfs (auto-expands on first boot)
+# Pre-built boot.vfat and rootfs.ext4 are assembled into sdcard.img.
+
+image #IMAGE_NAME# {
+	hdimage {
+		align = 1M
+		disk-signature = 0x50495354
+	}
+
+	partition boot {
+		partition-type = 0xC
+		bootable = "true"
+		image = "boot.vfat"
+	}
+
+	partition rootfs {
+		partition-type = 0x83
+		image = "rootfs.ext4"
+	}
+}

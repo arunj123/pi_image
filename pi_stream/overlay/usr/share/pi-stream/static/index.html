@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pi 4 Stream Hub & Controls</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>Pi 4 Stream Hub</span>
+    </div>
+    <div class="status-pills">
+      <span class="pill" id="pill-wifi">Wi-Fi: --</span>
+      <span class="pill" id="pill-browser">Browser: --</span>
+      <span class="pill" id="pill-temp">Temp: --</span>
+      <span class="pill" id="pill-health">Power: OK</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="home">Streaming Home</button>
+    <button class="tab" data-tab="wifi">Wi-Fi & BLE Setup</button>
+    <button class="tab" data-tab="bluetooth">Bluetooth Devices</button>
+    <button class="tab" data-tab="media">Audio & Display</button>
+    <button class="tab" data-tab="system">Browser & System</button>
+  </nav>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- HOME TAB -->
+    <section id="tab-home" class="panel active">
+      <div class="hero-row">
+        <div>
+          <h1>Watch & Browse</h1>
+          <p class="muted">Select a streaming service below, or manage Wi-Fi, Bluetooth keyboards/mice/headphones, and audio from any tab (or your phone at <code id="lan-url">http://pi4-stream.local:8080</code>).</p>
+        </div>
+        <div class="browser-quick">
+          <span class="muted">Active Engine:</span>
+          <button class="chip" id="quick-chromium" onclick="switchBrowser('chromium')">Chromium (HW Accel)</button>
+          <button class="chip" id="quick-chrome" onclick="switchBrowser('chrome')">Google Chrome ARM64</button>
+        </div>
+      </div>
+
+      <div class="tile-grid">
+        <a class="tile tile-yt" href="https://www.youtube.com" rel="noopener">
+          <span class="tile-badge">1080p HW</span>
+          <span class="tile-title">YouTube</span>
+          <span class="tile-sub">enhanced-h264ify + SponsorBlock ready</span>
+        </a>
+        <a class="tile tile-nf" href="https://www.netflix.com" rel="noopener">
+          <span class="tile-badge">Widevine DRM</span>
+          <span class="tile-title">Netflix</span>
+          <span class="tile-sub">Tip: use Chrome ARM64 if needed</span>
+        </a>
+        <a class="tile tile-pv" href="https://www.primevideo.com" rel="noopener">
+          <span class="tile-badge">Widevine DRM</span>
+          <span class="tile-title">Prime Video</span>
+          <span class="tile-sub">Movies, series &amp; live sports</span>
+        </a>
+        <a class="tile tile-hs" href="https://www.hotstar.com" rel="noopener">
+          <span class="tile-badge">Widevine DRM</span>
+          <span class="tile-title">JioHotstar</span>
+          <span class="tile-sub">Live cricket, shows &amp; movies</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- WIFI & BLE PROVISIONING TAB -->
+    <section id="tab-wifi" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Wi-Fi Networks</h2>
+          <button class="btn" onclick="scanWifi(true)">Scan Wi-Fi</button>
+        </div>
+        <p class="muted">Connect from here, via <code>stream.conf</code> on the FAT32 boot partition, or via Bluetooth BLE (<code>PiStream-Setup</code>).</p>
+        <div id="wifi-list" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>BLE Wi-Fi Provisioning (Phone / Laptop)</h2>
+          <span class="pill" id="ble-status-badge">--</span>
+        </div>
+        <p class="muted">When enabled, advertise as <strong>PiStream-Setup</strong> so your phone or laptop can push Wi-Fi credentials over Web Bluetooth (<code>web/index.html</code>) without interfering with Bluetooth keyboards or mice.</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="setBleProv('start')">Enable BLE Setup (10 min)</button>
+          <button class="btn" onclick="setBleProv('stop')">Stop BLE Advertising</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Saved Wi-Fi Profiles</h3>
+        <div id="saved-wifi-list" class="list"></div>
+      </div>
+    </section>
+
+    <!-- BLUETOOTH TAB -->
+    <section id="tab-bluetooth" class="panel">
+      <div id="bt-pin-banner" class="pin-banner hidden">
+        <div>
+          <strong id="bt-pin-title">Bluetooth Keyboard Pairing Code</strong>
+          <p id="bt-pin-desc">Type this PIN on your Bluetooth keyboard and press Enter:</p>
+        </div>
+        <div class="pin-code" id="bt-pin-code">000000</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Bluetooth Keyboards, Mice &amp; Audio</h2>
+          <button class="btn btn-primary" id="bt-scan-btn" onclick="scanBluetooth()">Scan Devices (8s)</button>
+        </div>
+        <p class="muted">Put your Bluetooth keyboard, mouse, or headphones into pairing mode, then click <strong>Scan Devices</strong>.</p>
+        <div id="bt-device-list" class="list"></div>
+      </div>
+    </section>
+
+    <!-- AUDIO & DISPLAY TAB -->
+    <section id="tab-media" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Audio Output (PipeWire)</h2>
+          <button class="btn" onclick="loadAudio()">Refresh</button>
+        </div>
+        <div class="volume-bar">
+          <label for="vol-slider">Master Volume (<span id="vol-pct">--</span>%)</label>
+          <input type="range" id="vol-slider" min="0" max="150" value="100" oninput="previewVol(this.value)" onchange="applyVolume()">
+          <button class="btn" id="mute-btn" onclick="toggleMute()">Mute</button>
+        </div>
+        <div id="audio-sinks" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>HDMI Display Resolution</h2>
+          <button class="btn" onclick="loadDisplay()">Refresh</button>
+        </div>
+        <p class="muted">1920x1080@60 is recommended on Raspberry Pi 4 for smooth streaming and crisp UI without 4K frame drops.</p>
+        <div class="btn-row" id="display-modes"></div>
+      </div>
+    </section>
+
+    <!-- BROWSER & SYSTEM TAB -->
+    <section id="tab-system" class="panel">
+      <div class="card">
+        <h2>Browser Engine Selection</h2>
+        <p class="muted"><strong>Chromium (RPi OS Patched):</strong> Hardware H.264 video decode on Pi 4 — coolest &amp; smoothest for YouTube and general playback. <strong>Google Chrome ARM64:</strong> Official Google build with built-in Widevine CDM — switch here anytime if Netflix/Prime/JioHotstar blocks Chromium.</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="switchBrowser('chromium')">Switch to Chromium (HW Accel)</button>
+          <button class="btn" onclick="switchBrowser('chrome')">Switch to Google Chrome ARM64</button>
+          <button class="btn" onclick="systemAction('restart_browser')">Restart Browser</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>System Health &amp; Updates</h2>
+          <button class="btn" onclick="refreshStatus()">Refresh</button>
+        </div>
+        <div class="stats-grid" id="system-stats"></div>
+        <div id="throttle-warnings" class="warn-box hidden"></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="update-btn" onclick="updateBrowsers()">Update Browsers &amp; Widevine (apt)</button>
+          <button class="btn" onclick="systemAction('reboot')">Reboot Pi</button>
+          <button class="btn btn-danger" onclick="systemAction('poweroff')">Power Off</button>
+        </div>
+        <pre id="update-log" class="log-box hidden"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

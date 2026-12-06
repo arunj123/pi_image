@@ -1,0 +1,4 @@
+# <file system>          <mount point>   <type>  <options>                        <dump>  <pass>
+PARTUUID=50495354-01   /boot/firmware  vfat    defaults,flush                   0       2
+PARTUUID=50495354-02   /               ext4    defaults,noatime                 0       1
+tmpfs                  /tmp            tmpfs   defaults,nosuid,nodev,size=256M  0       0
