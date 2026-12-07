@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, "/usr/share/pi-stream")
 import config_util  # noqa: E402
+import vpn_manager  # noqa: E402
 
 BOOT_DIR = pathlib.Path("/boot/firmware")
 STATE_DIR = pathlib.Path("/var/lib/pi-stream")
@@ -41,21 +42,8 @@ def track_boot_override(name: str, boot_value: str, validator=None) -> str | Non
 
 
 def apply_timezone(tz: str) -> None:
-    if not tz:
-        return
-    zone_file = pathlib.Path("/usr/share/zoneinfo") / tz
-    if not zone_file.is_file():
-        return
-    res = run(["timedatectl", "set-timezone", tz])
-    if res.returncode != 0:
-        try:
-            etc_lt = pathlib.Path("/etc/localtime")
-            if etc_lt.exists() or etc_lt.is_symlink():
-                etc_lt.unlink()
-            etc_lt.symlink_to(zone_file)
-            pathlib.Path("/etc/timezone").write_text(tz + "\n", encoding="utf-8")
-        except OSError:
-            pass
+    if tz:
+        vpn_manager.apply_timezone(tz)
 
 
 def apply_hostname(raw_host: str) -> None:
@@ -157,13 +145,43 @@ def main() -> int:
 
     track_boot_override("browser", cfg.get("BROWSER", "chromium"), config_util.validate_browser)
     track_boot_override("display_mode", cfg.get("DISPLAY_MODE", "1920x1080@60"), config_util.validate_display_mode)
-    track_boot_override("audio_output", cfg.get("AUDIO_OUTPUT", "auto"))
+    track_boot_override("audio_output", cfg.get("AUDIO_OUTPUT", "auto"), config_util.validate_audio_output)
     track_boot_override("ble_prov", cfg.get("BLE_PROV", "auto"), config_util.validate_ble_mode)
 
-    apply_timezone(cfg.get("TIMEZONE", ""))
+    base_tz = cfg.get("TIMEZONE", "").strip()
+    if base_tz and vpn_manager.is_valid_timezone(base_tz):
+        track_boot_override("base_timezone", base_tz)
+    elif not vpn_manager.BASE_TZ_FILE.exists():
+        vpn_manager.set_base_timezone(vpn_manager.DEFAULT_BASE_TZ)
+
+    track_boot_override("vpn_profile", cfg.get("VPN_PROFILE", "off"), config_util.validate_vpn_profile)
+    track_boot_override("vpn_sync_timezone", cfg.get("VPN_SYNC_TIMEZONE", "1"), config_util.validate_bool_flag)
+
+    try:
+        vpn_manager.sync_profiles_from_disk()
+    except Exception:
+        pass
+
+    desired_vpn = vpn_manager.get_desired_profile()
+    if desired_vpn and desired_vpn != "off":
+        try:
+            vpn_manager.preapply_region_before_browser(desired_vpn)
+        except Exception:
+            pass
+    else:
+        apply_timezone(vpn_manager.get_base_timezone())
+        vpn_manager.apply_browser_vpn_policy(False)
+
     apply_hostname(cfg.get("HOSTNAME", ""))
     apply_ssh(cfg.get("ENABLE_SSH", ""))
     apply_wifi(ssid, password, country)
+
+    if desired_vpn and desired_vpn != "off":
+        try:
+            vpn_manager.ensure_up(wait_uplink_sec=8.0, background_geoip=True)
+        except Exception:
+            pass
+
     return 0
 
 

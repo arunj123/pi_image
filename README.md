@@ -30,8 +30,13 @@ A minimal, performance-tuned Raspberry Pi 4 image built with `mmdebstrap` + `gen
 
 ### 3. Bluetooth Peripherals, Audio & Browser Controls
 - **Bluetooth Keyboards, Mice & Speakers:** Scan, pair, trust, and connect HID input devices or A2DP audio sinks from the Web Control Panel. A built-in BlueZ pairing agent displays live 6-digit PIN/Passkey confirmation prompts directly in the Web UI when pairing keyboards.
-- **Audio Output:** Switch cleanly between HDMI (`hdmi0` / `hdmi1`), analog jack, or paired Bluetooth audio devices via PipeWire.
-- **Browser Switching & Diagnostics:** Toggle `Chromium` vs `Google Chrome` in the Web Control Panel (or set `BROWSER=chromium|chrome` in `stream.conf`). Over SSH (`ssh media@pi4-stream.local`, default password `stream`; root `root`), run `stream-status` to inspect temperature, throttling, memory, disk growth, active browser, and service health.
+- **Audio Output (HDMI vs Bluetooth):** Switch cleanly between HDMI (`hdmi` / `hdmi0` / `hdmi1`), paired Bluetooth speakers/headphones (`bluetooth`), or analog jack (`jack`) with 1 click on the **Streaming Home** bar or **Audio & Display** tab, or preselect via `AUDIO_OUTPUT=` in `stream.conf` (persisted across reboots).
+- **Browser Switching & Diagnostics:** Toggle `Chromium` vs `Google Chrome` in the Web Control Panel (or set `BROWSER=chromium|chrome` in `stream.conf`). Over SSH (`ssh media@pi4-stream.local`, default password `stream`; root `root`), run `stream-status` to inspect temperature, throttling, memory, disk growth, VPN status, active browser, and service health.
+
+### 4. WireGuard VPN & Auto Timezone/Region Sync
+- **Drop-In WireGuard `.conf` Profiles:** Place one or more standard WireGuard client files (e.g., Surfshark `in-mum.conf`, `in-del.conf`) in `wireguard/` on `PI_BOOT` (or upload them via the **VPN (WireGuard)** tab in the Web Control Panel).
+- **Boot Selection & 1-Click Switching:** Set `VPN_PROFILE=in-mum` (or `in-del`, `auto`, `off`) in `stream.conf` to auto-connect after Wi-Fi comes up, or switch locations anytime in the Web UI.
+- **Automatic Timezone, Language & Leak Protection (`VPN_SYNC_TIMEZONE=1`):** When active, switches system/browser timezone and regional `Accept-Language` to match the VPN server (e.g., `Asia/Kolkata` for Mumbai/Delhi, restoring `TIMEZONE` when disconnected) and enforces exclusive VPN DNS, IPv6 leak blocking, WebRTC IP restriction, and disabled browser geolocation.
 
 ---
 

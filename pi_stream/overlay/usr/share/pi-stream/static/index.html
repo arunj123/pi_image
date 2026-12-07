@@ -14,6 +14,8 @@
     </div>
     <div class="status-pills">
       <span class="pill" id="pill-wifi">Wi-Fi: --</span>
+      <span class="pill" id="pill-vpn">VPN: Off</span>
+      <span class="pill" id="pill-audio">Audio: --</span>
       <span class="pill" id="pill-browser">Browser: --</span>
       <span class="pill" id="pill-temp">Temp: --</span>
       <span class="pill" id="pill-health">Power: OK</span>
@@ -22,10 +24,11 @@
 
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="home">Streaming Home</button>
-    <button class="tab" data-tab="wifi">Wi-Fi & BLE Setup</button>
+    <button class="tab" data-tab="wifi">Wi-Fi &amp; BLE Setup</button>
+    <button class="tab" data-tab="vpn">VPN (WireGuard)</button>
     <button class="tab" data-tab="bluetooth">Bluetooth Devices</button>
-    <button class="tab" data-tab="media">Audio & Display</button>
-    <button class="tab" data-tab="system">Browser & System</button>
+    <button class="tab" data-tab="media">Audio &amp; Display</button>
+    <button class="tab" data-tab="system">Browser &amp; System</button>
   </nav>
 
   <main class="container">
@@ -36,13 +39,23 @@
       <div class="hero-row">
         <div>
           <h1>Watch & Browse</h1>
-          <p class="muted">Select a streaming service below, or manage Wi-Fi, Bluetooth keyboards/mice/headphones, and audio from any tab (or your phone at <code id="lan-url">http://pi4-stream.local:8080</code>).</p>
+          <p class="muted">Select a streaming service below, or manage Wi-Fi, VPN, Bluetooth audio/input, and HDMI from any tab (or your phone at <code id="lan-url">http://pi4-stream.local:8080</code>).</p>
         </div>
         <div class="browser-quick">
           <span class="muted">Active Engine:</span>
           <button class="chip" id="quick-chromium" onclick="switchBrowser('chromium')">Chromium (HW Accel)</button>
           <button class="chip" id="quick-chrome" onclick="switchBrowser('chrome')">Google Chrome ARM64</button>
         </div>
+      </div>
+
+      <div class="quick-bars">
+        <div class="quick-group" id="home-audio-bar">
+          <span class="muted">Audio:</span>
+          <button class="chip" id="quick-audio-hdmi" onclick="setAudioMode('hdmi')">HDMI</button>
+          <button class="chip" id="quick-audio-bt" onclick="setAudioMode('bluetooth')">Bluetooth</button>
+          <button class="chip hidden" id="quick-audio-jack" onclick="setAudioMode('jack')">3.5mm Jack</button>
+        </div>
+        <div class="quick-group hidden" id="home-vpn-bar"></div>
       </div>
 
       <div class="tile-grid">
@@ -98,6 +111,42 @@
       </div>
     </section>
 
+    <!-- VPN (WIREGUARD) TAB -->
+    <section id="tab-vpn" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>WireGuard VPN &amp; Region Sync</h2>
+          <span class="pill" id="vpn-status-badge">Disconnected</span>
+        </div>
+        <div class="stats-grid" id="vpn-stats"></div>
+        <div class="btn-row">
+          <button class="btn" id="vpn-sync-tz-btn" onclick="toggleVpnSyncTz()">Auto-sync Timezone &amp; Locale: ON</button>
+          <button class="btn" id="vpn-check-ip-btn" onclick="loadVpn(true)">Check Exit IP</button>
+          <button class="btn btn-danger" id="vpn-disconnect-btn" onclick="disconnectVpn()">Disconnect VPN</button>
+          <button class="btn" onclick="systemAction('restart_browser')">Restart Browser</button>
+        </div>
+        <p class="muted" style="margin-top: 10px;">DNS leak protection, IPv6 leak blocking, WebRTC restriction, and automatic timezone/language matching engage whenever a tunnel is active. Reload open streaming tabs (or click <strong>Restart Browser</strong>) after switching regions.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Available WireGuard Profiles</h2>
+          <button class="btn" onclick="rescanVpn()">Rescan PI_BOOT</button>
+        </div>
+        <p class="muted">Drop <code>.conf</code> files (e.g. <code>in-mum.conf</code>, <code>in-del.conf</code>) into <code>PI_BOOT/wireguard/</code> or upload below. Set <code>VPN_PROFILE=in-mum</code> in <code>stream.conf</code> to connect automatically at boot.</p>
+        <div id="vpn-profile-list" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h3>Upload WireGuard Profile (.conf)</h3>
+        <p class="muted">Import any Surfshark or standard WireGuard client <code>.conf</code> file directly from your phone or PC (stored with <code>0600</code> permissions).</p>
+        <div class="file-row">
+          <input type="file" id="vpn-file-input" accept=".conf,.txt">
+          <button class="btn btn-primary" onclick="uploadVpnFile()">Upload &amp; Import</button>
+        </div>
+      </div>
+    </section>
+
     <!-- BLUETOOTH TAB -->
     <section id="tab-bluetooth" class="panel">
       <div id="bt-pin-banner" class="pin-banner hidden">
@@ -123,7 +172,17 @@
       <div class="card">
         <div class="card-head">
           <h2>Audio Output (PipeWire)</h2>
-          <button class="btn" onclick="loadAudio()">Refresh</button>
+          <div class="btn-row" style="margin-top: 0;">
+            <button class="btn" onclick="switchTab('bluetooth')">Pair Bluetooth Audio &rarr;</button>
+            <button class="btn" onclick="loadAudio()">Refresh</button>
+          </div>
+        </div>
+        <p class="muted">Choose your preferred output mode (also settable in <code>stream.conf</code> via <code>AUDIO_OUTPUT=hdmi|bluetooth|hdmi0|hdmi1|jack|auto</code>), or select an exact sink below:</p>
+        <div class="btn-row" id="audio-mode-bar">
+          <button class="btn" id="audio-mode-hdmi" onclick="setAudioMode('hdmi')">HDMI (TV)</button>
+          <button class="btn" id="audio-mode-bluetooth" onclick="setAudioMode('bluetooth')">Bluetooth</button>
+          <button class="btn" id="audio-mode-jack" onclick="setAudioMode('jack')">3.5mm Jack</button>
+          <button class="btn" id="audio-mode-auto" onclick="setAudioMode('auto')">Auto</button>
         </div>
         <div class="volume-bar">
           <label for="vol-slider">Master Volume (<span id="vol-pct">--</span>%)</label>

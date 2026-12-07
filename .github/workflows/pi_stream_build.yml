@@ -44,6 +44,7 @@ jobs:
           sh -n pi_stream/overlay/usr/local/bin/start-browser.sh
           sh -n pi_stream/overlay/usr/local/bin/stream-status
           sh -n pi_stream/overlay/etc/skel/.config/labwc/autostart
+          sh -n pi_stream/overlay/etc/NetworkManager/dispatcher.d/90-pi-stream-vpn
           bash -n pi_stream/hooks/customize.sh
           bash -n scripts/build_pi_stream.sh
 
@@ -54,6 +55,7 @@ jobs:
             pi_stream/overlay/usr/share/pi-stream/apply_config.py \
             pi_stream/overlay/usr/share/pi-stream/ble_prov.py \
             pi_stream/overlay/usr/share/pi-stream/bt_agent.py \
+            pi_stream/overlay/usr/share/pi-stream/vpn_manager.py \
             pi_stream/overlay/usr/share/pi-stream/control_server.py
           python3 -m unittest discover -s pi_stream/tests -v
 
@@ -116,6 +118,8 @@ jobs:
             mdir -i "${IMG_DIR}/boot.vfat" "::/${f}" >/dev/null
           done
           mdir -i "${IMG_DIR}/boot.vfat" ::/overlays >/dev/null
+          mdir -i "${IMG_DIR}/boot.vfat" ::/wireguard >/dev/null
+          mdir -i "${IMG_DIR}/boot.vfat" ::/wireguard/README.txt >/dev/null
 
           MNT_DIR="$(mktemp -d)"
           trap 'sudo umount "$MNT_DIR" 2>/dev/null || true; rmdir "$MNT_DIR" 2>/dev/null || true' EXIT
@@ -129,7 +133,10 @@ jobs:
             usr/bin/growpart \
             usr/bin/nmcli \
             usr/sbin/wpa_supplicant \
+            usr/bin/wg \
             usr/libexec/bluetooth/bluetoothd \
+            usr/share/pi-stream/vpn_manager.py \
+            etc/NetworkManager/dispatcher.d/90-pi-stream-vpn \
             etc/systemd/system/pi-stream-control.service \
             etc/systemd/system/pi-stream-ble-prov.service \
             etc/systemd/system/pi-stream-resize.service \

@@ -1,0 +1,33 @@
+#!/bin/sh
+# NetworkManager dispatcher hook for Pi 4 Streaming WireGuard VPN
+
+IFACE="${1:-}"
+ACTION="${2:-}"
+
+[ -z "$IFACE" ] && exit 0
+[ "$IFACE" = "lo" ] && exit 0
+
+IS_WG=0
+if ip -d link show dev "$IFACE" 2>/dev/null | grep -qw wireguard; then
+    IS_WG=1
+elif [ -f /var/lib/pi-stream/vpn_profiles.json ] && grep -q "\"${IFACE}\"" /var/lib/pi-stream/vpn_profiles.json 2>/dev/null; then
+    IS_WG=1
+fi
+
+case "$ACTION" in
+    up|dhcp4-change)
+        if [ "$IS_WG" -eq 0 ] && [ -r /var/lib/pi-stream/vpn_profile ]; then
+            DESIRED="$(tr -d '[:space:]' < /var/lib/pi-stream/vpn_profile)"
+            if [ -n "$DESIRED" ] && [ "$DESIRED" != "off" ] && [ "$DESIRED" != "none" ]; then
+                /usr/share/pi-stream/vpn_manager.py ensure-up >/dev/null 2>&1 &
+            fi
+        fi
+        ;;
+    down)
+        if [ "$IS_WG" -eq 1 ]; then
+            /usr/share/pi-stream/vpn_manager.py on-down >/dev/null 2>&1 &
+        fi
+        ;;
+esac
+
+exit 0

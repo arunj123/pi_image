@@ -37,7 +37,9 @@ chmod 0755 /usr/local/bin/pi-stream-resize.sh \
 chmod 0755 /usr/share/pi-stream/apply_config.py \
            /usr/share/pi-stream/ble_prov.py \
            /usr/share/pi-stream/bt_agent.py \
-           /usr/share/pi-stream/control_server.py
+           /usr/share/pi-stream/control_server.py \
+           /usr/share/pi-stream/vpn_manager.py \
+           /etc/NetworkManager/dispatcher.d/90-pi-stream-vpn
 chmod 0644 /usr/share/pi-stream/config_util.py
 
 mkdir -p /var/lib/pi-stream

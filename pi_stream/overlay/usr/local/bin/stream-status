@@ -14,6 +14,20 @@ fi
 BROWSER="chromium"
 [ -f /var/lib/pi-stream/browser ] && BROWSER="$(cat /var/lib/pi-stream/browser)"
 echo "Browser    : ${BROWSER}"
+TZ_VAL="$(cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null || echo unknown)"
+echo "Timezone   : ${TZ_VAL}"
+AUDIO_PREF="auto"
+[ -f /var/lib/pi-stream/audio_output ] && AUDIO_PREF="$(cat /var/lib/pi-stream/audio_output)"
+echo "Audio Pref : ${AUDIO_PREF}"
+if command -v wg >/dev/null 2>&1; then
+    WG_IFACES="$(wg show interfaces 2>/dev/null || true)"
+    if [ -n "$WG_IFACES" ]; then
+        echo "VPN (WG)   : ${WG_IFACES}"
+        wg show 2>/dev/null | sed 's/^/  /' || true
+    else
+        echo "VPN (WG)   : off"
+    fi
+fi
 echo "Memory     :"
 free -h
 echo "Disk (/)   :"

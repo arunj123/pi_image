@@ -45,6 +45,7 @@ earlyoom
 # --- Networking & Bluetooth ---
 network-manager
 wpasupplicant
+wireguard-tools
 bluez
 bluez-tools
 python3

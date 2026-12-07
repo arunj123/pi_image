@@ -20,12 +20,14 @@ import time
 sys.path.insert(0, "/usr/share/pi-stream")
 import bt_agent  # noqa: E402
 import config_util  # noqa: E402
+import vpn_manager  # noqa: E402
 
 STATIC_DIR = pathlib.Path("/usr/share/pi-stream/static").resolve()
 STATE_DIR = pathlib.Path("/var/lib/pi-stream")
 RUN_DIR = pathlib.Path("/run/pi-stream")
 BROWSER_FILE = STATE_DIR / "browser"
 DISPLAY_MODE_FILE = STATE_DIR / "display_mode"
+AUDIO_OUTPUT_FILE = STATE_DIR / "audio_output"
 BLE_PROV_FILE = STATE_DIR / "ble_prov"
 BLE_STATE_FILE = RUN_DIR / "ble_prov_state"
 PAUSE_SENTINEL = RUN_DIR / "pause-browser"
@@ -141,7 +143,18 @@ def get_wifi_status() -> dict:
                     if "/" in tok and tok[0].isdigit():
                         ips[iface] = tok.split("/", 1)[0]
                         break
-    return {"ssid": ssid, "signal": signal, "ips": ips}
+    wg_ifaces = set(vpn_manager.active_wireguard_profiles())
+    lan_ip = ""
+    for candidate in ("wlan0", "eth0"):
+        if candidate in ips and candidate not in wg_ifaces:
+            lan_ip = ips[candidate]
+            break
+    if not lan_ip:
+        for iface, addr in ips.items():
+            if iface not in wg_ifaces:
+                lan_ip = addr
+                break
+    return {"ssid": ssid, "signal": signal, "ips": ips, "lan_ip": lan_ip}
 
 
 def get_memory_stats() -> dict:
@@ -211,13 +224,39 @@ def get_status_payload() -> dict:
     with UPDATE_LOCK:
         update_snapshot = dict(UPDATE_STATE)
 
+    try:
+        audio_info = get_audio_sinks()
+        sinks = audio_info.get("sinks", [])
+        audio_summary = {
+            "preferred": audio_info.get("preferred", "auto"),
+            "active_category": audio_info.get("active_category", "none"),
+            "active_name": audio_info.get("active_name", ""),
+            "has_hdmi": any(s.get("category") == "hdmi" for s in sinks),
+            "has_bluetooth": any(s.get("category") == "bluetooth" for s in sinks),
+            "has_jack": any(s.get("category") == "jack" for s in sinks),
+            "bt_audio_paired": audio_info.get("bt_audio_paired", []),
+        }
+    except Exception:
+        audio_summary = {
+            "preferred": get_audio_output_pref(),
+            "active_category": "none",
+            "active_name": "",
+            "has_hdmi": False,
+            "has_bluetooth": False,
+            "has_jack": False,
+            "bt_audio_paired": [],
+        }
+
     return {
         "hostname": os.uname().nodename,
         "uptime": get_uptime_str(),
+        "timezone": vpn_manager.current_timezone(),
         "browser": active_browser(),
         "installed_browsers": installed_browsers(),
         "display_mode": disp_mode,
         "wifi": get_wifi_status(),
+        "vpn": vpn_manager.get_vpn_status(),
+        "audio": audio_summary,
         "ble": {"state": ble_state, "mode": ble_mode},
         "cpu_temp_c": get_cpu_temp_c(),
         "throttled": get_throttled_info(),
@@ -348,6 +387,54 @@ def start_bt_scan_async() -> bool:
     return True
 
 
+def get_audio_output_pref() -> str:
+    if AUDIO_OUTPUT_FILE.is_file():
+        val = AUDIO_OUTPUT_FILE.read_text(encoding="utf-8", errors="replace").strip().lower()
+        try:
+            return config_util.validate_audio_output(val)
+        except ValueError:
+            pass
+    return "auto"
+
+
+def set_audio_output_pref(mode: str) -> str:
+    norm = config_util.validate_audio_output(mode)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    AUDIO_OUTPUT_FILE.write_text(norm + "\n", encoding="utf-8")
+    return norm
+
+
+def _paired_bt_audio_devices() -> list[dict]:
+    try:
+        devs = list_bt_devices().get("devices", [])
+    except Exception:
+        return []
+    return [d for d in devs if d.get("category") == "audio" and d.get("paired")]
+
+
+def _route_new_bt_audio_if_needed(mac: str) -> None:
+    pref = get_audio_output_pref()
+    if pref not in ("auto", "bluetooth"):
+        return
+    devs = list_bt_devices().get("devices", [])
+    match = next((d for d in devs if d.get("mac", "").upper() == mac.upper()), None)
+    if not match or match.get("category") != "audio":
+        return
+    mac_slug = mac.replace(":", "_").lower()
+    deadline = time.monotonic() + 3.5
+    while time.monotonic() < deadline:
+        info = get_audio_sinks()
+        sinks = info.get("sinks", [])
+        bt_sink = next(
+            (s for s in sinks if mac_slug in s.get("node_name", "").lower()),
+            None,
+        ) or next((s for s in sinks if s.get("category") == "bluetooth"), None)
+        if bt_sink:
+            run_as_media(["wpctl", "set-default", str(bt_sink["id"])], timeout=5)
+            return
+        time.sleep(0.5)
+
+
 def pair_bt_async(mac: str) -> None:
     def _pair() -> None:
         PAIRING_STATE.set_status("pairing", mac, f"Pairing with {mac}...")
@@ -360,6 +447,7 @@ def pair_bt_async(mac: str) -> None:
             return
         conn = run_cmd(["bluetoothctl", "--timeout", "15", "connect", mac], timeout=20)
         if conn.returncode == 0:
+            _route_new_bt_audio_if_needed(mac)
             PAIRING_STATE.set_status("paired", mac, f"Paired & connected to {mac}")
         else:
             PAIRING_STATE.set_status(
@@ -369,9 +457,8 @@ def pair_bt_async(mac: str) -> None:
     threading.Thread(target=_pair, name=f"bt-pair-{mac}", daemon=True).start()
 
 
-def parse_wpctl_sinks(wpctl_output: str) -> list[dict]:
-    """Parse Audio -> Sinks section from `wpctl status`."""
-    sinks: list[dict] = []
+def _scan_wpctl_sink_lines(wpctl_output: str) -> list[tuple[bool, int, str, int, bool]]:
+    entries: list[tuple[bool, int, str, int, bool]] = []
     in_audio = False
     in_sinks = False
     for raw in wpctl_output.splitlines():
@@ -400,16 +487,113 @@ def parse_wpctl_sinks(wpctl_output: str) -> list[dict]:
                 name = m.group(2).strip()
                 vol = round(float(m.group(3)) * 100) if m.group(3) else 100
                 muted = bool(m.group(4))
-                sinks.append(
-                    {"id": sink_id, "name": name, "default": is_default, "volume": vol, "muted": muted}
-                )
+                entries.append((is_default, sink_id, name, vol, muted))
+    return entries
+
+
+def parse_wpctl_sinks(wpctl_output: str, wpctl_names_output: str = "") -> list[dict]:
+    """Parse Audio -> Sinks section from `wpctl status` and optional `wpctl status -n`."""
+    node_names: dict[int, str] = {}
+    if wpctl_names_output:
+        for _, sink_id, node_name, _, _ in _scan_wpctl_sink_lines(wpctl_names_output):
+            node_names[sink_id] = node_name
+
+    sinks: list[dict] = []
+    for is_default, sink_id, name, vol, muted in _scan_wpctl_sink_lines(wpctl_output):
+        node_name = node_names.get(sink_id, "")
+        kind, category = config_util.classify_audio_sink(name, node_name)
+        sinks.append(
+            {
+                "id": sink_id,
+                "name": name,
+                "node_name": node_name,
+                "kind": kind,
+                "category": category,
+                "default": is_default,
+                "volume": vol,
+                "muted": muted,
+            }
+        )
     return sinks
 
 
 def get_audio_sinks() -> dict:
     res = run_as_media(["wpctl", "status"], timeout=5)
-    sinks = parse_wpctl_sinks(res.stdout) if res.returncode == 0 else []
-    return {"sinks": sinks}
+    names_res = run_as_media(["wpctl", "status", "-n"], timeout=5)
+    sinks = (
+        parse_wpctl_sinks(res.stdout, names_res.stdout if names_res.returncode == 0 else "")
+        if res.returncode == 0
+        else []
+    )
+    active_sink = next((s for s in sinks if s.get("default")), None)
+    return {
+        "sinks": sinks,
+        "preferred": get_audio_output_pref(),
+        "active_category": active_sink["category"] if active_sink else "none",
+        "active_name": active_sink["name"] if active_sink else "",
+        "bt_audio_paired": _paired_bt_audio_devices(),
+    }
+
+
+def _find_sink_for_mode(sinks: list[dict], mode: str) -> dict | None:
+    if mode == "bluetooth":
+        return next((s for s in sinks if s.get("category") == "bluetooth"), None)
+    if mode == "hdmi0":
+        return next((s for s in sinks if s.get("kind") == "hdmi0"), None) or next(
+            (s for s in sinks if s.get("category") == "hdmi"), None
+        )
+    if mode == "hdmi1":
+        return next((s for s in sinks if s.get("kind") == "hdmi1"), None) or next(
+            (s for s in sinks if s.get("category") == "hdmi"), None
+        )
+    if mode == "hdmi":
+        return next((s for s in sinks if s.get("kind") == "hdmi0"), None) or next(
+            (s for s in sinks if s.get("category") == "hdmi"), None
+        )
+    if mode == "jack":
+        return next((s for s in sinks if s.get("category") == "jack"), None)
+    if mode == "auto":
+        return (
+            next((s for s in sinks if s.get("category") == "bluetooth"), None)
+            or next((s for s in sinks if s.get("kind") == "hdmi0"), None)
+            or next((s for s in sinks if s.get("category") == "hdmi"), None)
+            or (sinks[0] if sinks else None)
+        )
+    return None
+
+
+def select_audio_mode(mode: str, persist: bool = True) -> dict:
+    norm = config_util.validate_audio_output(mode)
+    if persist:
+        set_audio_output_pref(norm)
+
+    info = get_audio_sinks()
+    sinks = info["sinks"]
+    target = _find_sink_for_mode(sinks, norm)
+
+    if target is None and norm == "bluetooth":
+        paired = info.get("bt_audio_paired") or []
+        if paired:
+            run_cmd(["bluetoothctl", "power", "on"], timeout=5)
+            dev = next((d for d in paired if not d.get("connected")), paired[0])
+            run_cmd(["bluetoothctl", "--timeout", "15", "connect", dev["mac"]], timeout=18)
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline:
+                info = get_audio_sinks()
+                target = _find_sink_for_mode(info["sinks"], "bluetooth")
+                if target:
+                    break
+                time.sleep(0.75)
+
+    if target is None:
+        if norm == "bluetooth":
+            raise ValueError(
+                "No Bluetooth audio device connected. Pair your Bluetooth speaker or headphones in the Bluetooth tab first."
+            )
+        raise ValueError(f"Audio output '{norm}' is currently unavailable.")
+
+    run_as_media(["wpctl", "set-default", str(target["id"])], timeout=5)
+    return get_audio_sinks()
 
 
 def get_display_modes() -> dict:
@@ -538,6 +722,9 @@ class ControlHandler(BaseHTTPRequestHandler):
             elif path == "/api/wifi/scan":
                 rescan = "rescan=0" not in self.path
                 self._send_json(HTTPStatus.OK, list_wifi_networks(rescan=rescan))
+            elif path == "/api/vpn/status":
+                refresh = "refresh=1" in self.path
+                self._send_json(HTTPStatus.OK, vpn_manager.get_vpn_status(refresh_geoip=refresh))
             elif path == "/api/bluetooth/devices":
                 self._send_json(HTTPStatus.OK, list_bt_devices())
             elif path == "/api/bluetooth/pairing-prompt":
@@ -595,6 +782,37 @@ class ControlHandler(BaseHTTPRequestHandler):
                     raise ValueError("Missing connection name")
                 res = run_cmd(["nmcli", "connection", "delete", name], timeout=10)
                 self._send_json(HTTPStatus.OK, {"ok": res.returncode == 0})
+            elif path == "/api/vpn/connect":
+                profile = str(data.get("profile", "")).strip()
+                if not profile:
+                    raise ValueError("Missing VPN profile name")
+                status = vpn_manager.connect(profile)
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
+            elif path == "/api/vpn/disconnect":
+                status = vpn_manager.disconnect()
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
+            elif path == "/api/vpn/settings":
+                if "sync_timezone" not in data:
+                    raise ValueError("Missing sync_timezone flag")
+                status = vpn_manager.set_sync_timezone(bool(data["sync_timezone"]))
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
+            elif path == "/api/vpn/upload":
+                filename = str(data.get("filename", "")).strip()
+                content = str(data.get("content", ""))
+                if not filename or not content:
+                    raise ValueError("Missing WireGuard filename or content")
+                status = vpn_manager.save_uploaded_profile(filename, content)
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
+            elif path == "/api/vpn/delete":
+                profile = str(data.get("profile", "")).strip()
+                if not profile:
+                    raise ValueError("Missing VPN profile name")
+                status = vpn_manager.delete_uploaded_profile(profile)
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
+            elif path == "/api/vpn/rescan":
+                vpn_manager.sync_profiles_from_disk()
+                status = vpn_manager.get_vpn_status()
+                self._send_json(HTTPStatus.OK, {"ok": True, **status})
             elif path == "/api/bluetooth/scan":
                 started = start_bt_scan_async()
                 payload = list_bt_devices()
@@ -610,6 +828,7 @@ class ControlHandler(BaseHTTPRequestHandler):
                 res = run_cmd(["bluetoothctl", "--timeout", "15", "connect", mac], timeout=20)
                 if res.returncode != 0:
                     raise RuntimeError(res.stderr or res.stdout or "Bluetooth connect failed")
+                _route_new_bt_audio_if_needed(mac)
                 self._send_json(HTTPStatus.OK, {"ok": True, "mac": mac})
             elif path == "/api/bluetooth/disconnect":
                 mac = config_util.validate_mac(str(data.get("mac", "")))
@@ -631,7 +850,17 @@ class ControlHandler(BaseHTTPRequestHandler):
             elif path == "/api/audio/select":
                 sink_id = int(data.get("id"))
                 res = run_as_media(["wpctl", "set-default", str(sink_id)], timeout=5)
-                self._send_json(HTTPStatus.OK, {"ok": res.returncode == 0})
+                updated = get_audio_sinks()
+                if res.returncode == 0:
+                    sel = next((s for s in updated["sinks"] if s["id"] == sink_id), None)
+                    if sel and sel.get("kind") in config_util.VALID_AUDIO_OUTPUTS:
+                        set_audio_output_pref(sel["kind"])
+                        updated = get_audio_sinks()
+                self._send_json(HTTPStatus.OK, {"ok": res.returncode == 0, **updated})
+            elif path == "/api/audio/mode":
+                mode = str(data.get("mode", "")).strip()
+                info = select_audio_mode(mode, persist=True)
+                self._send_json(HTTPStatus.OK, {"ok": True, **info})
             elif path == "/api/audio/volume":
                 if "volume" in data:
                     vol = max(0, min(150, int(data["volume"])))
@@ -684,8 +913,25 @@ class ControlHandler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
 
+def _apply_boot_audio_preference() -> None:
+    pref = get_audio_output_pref()
+    if pref == "auto":
+        return
+    deadline = time.monotonic() + 25.0
+    while time.monotonic() < deadline:
+        try:
+            info = get_audio_sinks()
+            if info.get("sinks"):
+                select_audio_mode(pref, persist=False)
+                return
+        except Exception:
+            pass
+        time.sleep(1.5)
+
+
 def main() -> int:
     bt_agent.start_agent_thread(PAIRING_STATE)
+    threading.Thread(target=_apply_boot_audio_preference, name="boot-audio-pref", daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), ControlHandler)
     print(f"pi-stream-control listening on 0.0.0.0:{PORT}", flush=True)
     server.serve_forever()

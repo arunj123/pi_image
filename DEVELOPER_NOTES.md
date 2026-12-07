@@ -139,25 +139,27 @@ pi_stream/
 │   │   ├── greetd/config.toml         # Autologin `media` directly into Wayland `labwc`
 │   │   ├── skel/.config/labwc/        # Borderless maximized window rules & autostart launcher
 │   │   ├── bluetooth/{main,input}.conf # Dual-mode HID + BLE + AutoConnect profiles
-│   │   ├── chromium/policies/managed/ # Managed browser performance & UX defaults
+│   │   ├── chromium/policies/managed/ # Managed browser performance & UX defaults (+ dynamic VPN policy)
 │   │   ├── opt/chrome/policies/managed/
+│   │   ├── NetworkManager/dispatcher.d/90-pi-stream-vpn # Auto-bring up WireGuard when uplink ready
 │   │   ├── systemd/zram-generator.conf & default/earlyoom & sysctl.d/99-pi-stream.conf
 │   │   └── systemd/system/            # pi-stream-{resize,apply-config,control,ble-prov}.service
 │   ├── usr/local/bin/
 │   │   ├── pi-stream-resize.sh        # One-shot online growpart + resize2fs on first boot
 │   │   ├── stream-apply-config.sh     # Calls apply_config.py for /boot/firmware/{stream,wifi}.conf
 │   │   ├── start-browser.sh           # Launches Wayland Chromium/Chrome landing on http://127.0.0.1:8080
-│   │   └── stream-status              # Health check CLI (temp, throttled bits, memory, disk, services)
+│   │   └── stream-status              # Health check CLI (temp, throttled bits, memory, disk, VPN, services)
 │   ├── usr/share/{chromium,../opt/google/chrome}/extensions/ # enhanced-h264ify, uBlock Lite, SponsorBlock, Surfshark VPN JSONs
 │   └── usr/share/pi-stream/
-│       ├── config_util.py             # stream.conf + wpa_supplicant wifi.conf parser
-│       ├── apply_config.py            # Applies boot-partition settings, NM Wi-Fi profiles, timezone, display, audio
+│       ├── config_util.py             # stream.conf, wifi.conf, WireGuard .conf, and sink/region helpers
+│       ├── apply_config.py            # Applies boot-partition settings, NM Wi-Fi/WG profiles, timezone, display, audio
+│       ├── vpn_manager.py             # WireGuard NM manager, DNS/IPv6 leak guard, GeoIP & timezone/policy sync
 │       ├── ble_prov.py                # BlueZ D-Bus GATT Wi-Fi provisioning (PiStream-<id>, web/app.js UUIDs)
 │       ├── bt_agent.py                # BlueZ D-Bus Agent1 surfacing keyboard PIN/Passkey prompts to Web UI
 │       ├── control_server.py          # Stdlib HTTP API + control center backend (port 8080)
 │       └── static/                    # Safe DOM Web Control Panel & streaming launcher UI
 └── tests/
-    └── test_stream_services.py        # Unit tests for config parsing, auth tokens, BLE chunk assembly, control API
+    └── test_stream_services.py        # Unit tests for config parsing, WireGuard, audio sinks, BLE, control API
 ```
 
 ### Why `mmdebstrap` + `genimage` (and Trixie `sqv` Handling)
@@ -171,7 +173,8 @@ pi_stream/
 
 ### Service Architecture
 - **Display & Browser:** `greetd` starts `labwc` as user `media`; `labwc` (`autostart`) applies any `DISPLAY_MODE` via `wlr-randr` and launches [start-browser.sh](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/local/bin/start-browser.sh) cleanly with `--ozone-platform=wayland` and pause/resume coordination during browser switching.
-- **Configuration & Control Panel:** `pi-stream-apply-config.service` imports `stream.conf` / `wifi.conf` before networking and `NetworkManager` settle; `pi-stream-control.service` exposes the stdlib HTTP UI/API on port `8080`, paired with [bt_agent.py](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/share/pi-stream/bt_agent.py) on BlueZ D-Bus so Bluetooth keyboard PINs appear directly in the browser UI.
+- **Configuration & Control Panel:** `pi-stream-apply-config.service` imports `stream.conf` / `wifi.conf` / `wireguard/*.conf` before networking and `NetworkManager` settle; `pi-stream-control.service` exposes the stdlib HTTP UI/API on port `8080`, paired with [bt_agent.py](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/share/pi-stream/bt_agent.py) on BlueZ D-Bus so Bluetooth keyboard PINs appear directly in the browser UI, plus 1-click PipeWire HDMI/Bluetooth audio routing and WireGuard switching.
+- **WireGuard VPN & Region Sync:** [vpn_manager.py](file:///home/antigravity/arunj123/pi_image/pi_stream/overlay/usr/share/pi-stream/vpn_manager.py) and `90-pi-stream-vpn` import `.conf` profiles from `PI_BOOT/wireguard/` or Web UI uploads with `ipv4.dns-priority -50`, block IPv6 internet leaks (`unreachable 2000::/3`), write browser leak/locale policies (`pi_stream_vpn.json`), and sync timezone via `timedatectl`.
 - **BLE Provisioning:** `pi-stream-ble-prov.service` registers a BlueZ GATT service matching [web/app.js](file:///home/antigravity/arunj123/pi_image/web/app.js) UUIDs (`4fafc201-...`, `beb5483e-...`) and coexists cleanly on the shared `bluetoothd` daemon alongside paired HID keyboards/mice and PipeWire A2DP audio.
 
 ### Local Validation & On-Device Checks

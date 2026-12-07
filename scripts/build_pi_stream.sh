@@ -263,6 +263,8 @@ fi
 cp "${STREAM_DIR}/boot/config.txt" "${ROOTFS_DIR}/boot/firmware/config.txt"
 cp "${STREAM_DIR}/boot/cmdline.txt" "${ROOTFS_DIR}/boot/firmware/cmdline.txt"
 cp "${STREAM_DIR}/boot/stream.conf" "${ROOTFS_DIR}/boot/firmware/stream.conf"
+mkdir -p "${ROOTFS_DIR}/boot/firmware/wireguard"
+cp -a "${STREAM_DIR}/boot/wireguard/." "${ROOTFS_DIR}/boot/firmware/wireguard/"
 
 if [ "$BROWSER_CHOICE" = "chrome" ]; then
     sed -i 's|^BROWSER=.*|BROWSER=chrome            # chrome (Official Google Chrome ARM64)|' \
