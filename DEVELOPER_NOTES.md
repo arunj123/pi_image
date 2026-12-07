@@ -148,7 +148,7 @@ pi_stream/
 │   │   ├── stream-apply-config.sh     # Calls apply_config.py for /boot/firmware/{stream,wifi}.conf
 │   │   ├── start-browser.sh           # Launches Wayland Chromium/Chrome landing on http://127.0.0.1:8080
 │   │   └── stream-status              # Health check CLI (temp, throttled bits, memory, disk, services)
-│   ├── usr/share/{chromium,../opt/google/chrome}/extensions/ # enhanced-h264ify, uBlock Lite, SponsorBlock JSONs
+│   ├── usr/share/{chromium,../opt/google/chrome}/extensions/ # enhanced-h264ify, uBlock Lite, SponsorBlock, Surfshark VPN JSONs
 │   └── usr/share/pi-stream/
 │       ├── config_util.py             # stream.conf + wpa_supplicant wifi.conf parser
 │       ├── apply_config.py            # Applies boot-partition settings, NM Wi-Fi profiles, timezone, display, audio

@@ -11,7 +11,7 @@ This repository contains two independent Raspberry Pi image families:
 A minimal, performance-tuned Raspberry Pi 4 image built with `mmdebstrap` + `genimage` on `arm64`:
 - **Direct Wayland Browser Appliance:** Boots via `greetd` autologin (user `media`) into `labwc` Wayland and a maximized browser landing on the local **Web Control Panel & TV Launcher** (`http://127.0.0.1:8080`).
 - **Dual Browser + Widevine DRM Support:** Preinstalls **Raspberry Pi OS patched Chromium** (`libwidevinecdm0`, default — V4L2 H.264 hardware decode and lower thermals) alongside official **Google Chrome ARM64** (built-in Widevine CDM). Switch between them with 1 click in the Web Control Panel or via `stream.conf`.
-- **Preinstalled Removable Extensions:** Automatically provisions `enhanced-h264ify`, `uBlock Origin Lite`, and `SponsorBlock` for both browsers via external extension JSONs (can be disabled/removed anytime).
+- **Preinstalled Removable Extensions:** Automatically provisions `enhanced-h264ify`, `uBlock Origin Lite`, `SponsorBlock`, and `Surfshark VPN` for both browsers via external extension JSONs (can be disabled/removed anytime).
 - **Anti-Freeze Performance Tuning:** `vc4-kms-v3d,cma-512` DMA buffer allocation, `arm_boost=1`, zram LZ4 swap, `earlyoom`, volatile `journald`, and disabled Wi-Fi power saving.
 - **Minimal Flash Image with Auto-Expand:** Builds the smallest possible ext4 partition dynamically; on first boot `pi-stream-resize.service` expands Partition 2 and resizes ext4 online (`growpart` + `resize2fs`) to fill any SD card or USB drive (>= 4 GB).
 

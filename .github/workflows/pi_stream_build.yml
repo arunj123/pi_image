@@ -135,7 +135,9 @@ jobs:
             etc/systemd/system/pi-stream-resize.service \
             etc/systemd/system/pi-stream-apply-config.service \
             usr/share/chromium/extensions/omkfmpieigblcllmkgbflkikinpkodlk.json \
-            opt/google/chrome/extensions/omkfmpieigblcllmkgbflkikinpkodlk.json
+            opt/google/chrome/extensions/omkfmpieigblcllmkgbflkikinpkodlk.json \
+            usr/share/chromium/extensions/ailoabdmgclmfmhdagmlohpjlbpffblp.json \
+            opt/google/chrome/extensions/ailoabdmgclmfmhdagmlohpjlbpffblp.json
           do
             test -e "${MNT_DIR}/${req}" || { echo "Missing in rootfs: ${req}" >&2; exit 1; }
           done
