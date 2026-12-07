@@ -156,6 +156,7 @@ def main() -> int:
 
     track_boot_override("vpn_profile", cfg.get("VPN_PROFILE", "off"), config_util.validate_vpn_profile)
     track_boot_override("vpn_sync_timezone", cfg.get("VPN_SYNC_TIMEZONE", "1"), config_util.validate_bool_flag)
+    track_boot_override("vpn_mtu", cfg.get("VPN_MTU", str(config_util.DEFAULT_WG_MTU)), config_util.validate_vpn_mtu)
 
     try:
         vpn_manager.sync_profiles_from_disk()

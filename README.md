@@ -26,7 +26,7 @@ A minimal, performance-tuned Raspberry Pi 4 image built with `mmdebstrap` + `gen
 ### 2. Three Ways to Connect Wi-Fi
 1. **Boot Partition Config (`PI_BOOT` FAT32):** Before booting, edit `stream.conf` (`WIFI_SSID=...`, `WIFI_PASS=...`, `WIFI_COUNTRY=DE`) or drop a `wifi.conf` (`wpa_supplicant` style `ssid`/`psk`) on Partition 1 (`PI_BOOT`).
 2. **Bluetooth BLE Provisioning:** Pair from a browser using the repo's [Web Bluetooth configurator](web/index.html) (device name `PiStream-<id>`). BLE provisioning automatically yields when Wi-Fi is online or manually toggled.
-3. **Web Control Panel:** Open `http://127.0.0.1:8080` directly on the Pi (or `http://pi4-stream.local:8080` from another device on the LAN) to scan and join Wi-Fi networks via `nmcli`.
+3. **Web Control Panel:** Open `http://127.0.0.1:8080` directly on the Pi (or `http://pi4-stream.local:8080` over IPv4 or IPv6 from another device on the LAN) to scan and join Wi-Fi networks via `nmcli`.
 
 ### 3. Bluetooth Peripherals, Audio & Browser Controls
 - **Bluetooth Keyboards, Mice & Speakers:** Scan, pair, trust, and connect HID input devices or A2DP audio sinks from the Web Control Panel. A built-in BlueZ pairing agent displays live 6-digit PIN/Passkey confirmation prompts directly in the Web UI when pairing keyboards.
@@ -35,7 +35,7 @@ A minimal, performance-tuned Raspberry Pi 4 image built with `mmdebstrap` + `gen
 
 ### 4. WireGuard VPN & Auto Timezone/Region Sync
 - **Drop-In WireGuard `.conf` Profiles:** Place one or more standard WireGuard client files (e.g., Surfshark `in-mum.conf`, `in-del.conf`) in `wireguard/` on `PI_BOOT` (or upload them via the **VPN (WireGuard)** tab in the Web Control Panel).
-- **Boot Selection & 1-Click Switching:** Set `VPN_PROFILE=in-mum` (or `in-del`, `auto`, `off`) in `stream.conf` to auto-connect after Wi-Fi comes up, or switch locations anytime in the Web UI.
+- **Boot Selection & 1-Click Switching:** Set `VPN_PROFILE=in-mum` (or `in-del`, `auto`, `off`) in `stream.conf` to auto-connect after Wi-Fi comes up, or switch locations anytime in the Web UI. Profiles without an explicit `MTU` default to `1280` (`VPN_MTU=1280` in `stream.conf`) to prevent fragmentation/PMTU blackholes behind DS-Lite, PPPoE, and CGNAT uplinks.
 - **Automatic Timezone, Language & Leak Protection (`VPN_SYNC_TIMEZONE=1`):** When active, switches system/browser timezone and regional `Accept-Language` to match the VPN server (e.g., `Asia/Kolkata` for Mumbai/Delhi, restoring `TIMEZONE` when disconnected) and enforces exclusive VPN DNS, IPv6 leak blocking, WebRTC IP restriction, and disabled browser geolocation.
 
 ---

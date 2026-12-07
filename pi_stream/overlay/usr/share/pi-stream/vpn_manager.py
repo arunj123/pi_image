@@ -31,11 +31,14 @@ LOCAL_WG_DIR = STATE_DIR / "wireguard"
 RUN_DIR = pathlib.Path("/run/pi-stream")
 VPN_PROFILE_FILE = STATE_DIR / "vpn_profile"
 VPN_SYNC_TZ_FILE = STATE_DIR / "vpn_sync_timezone"
+VPN_MTU_FILE = STATE_DIR / "vpn_mtu"
 BASE_TZ_FILE = STATE_DIR / "base_timezone"
 META_FILE = STATE_DIR / "vpn_profiles.json"
 GEOIP_CACHE_FILE = RUN_DIR / "vpn_geoip.json"
+GEOIP_ERROR_FILE = RUN_DIR / "vpn_geoip_error"
 LOCK_FILE = RUN_DIR / "vpn.lock"
 ZONEINFO_DIR = pathlib.Path("/usr/share/zoneinfo")
+PROFILE_SCHEMA_VERSION = "v2"
 POLICY_PATHS = [
     pathlib.Path("/etc/chromium/policies/managed/pi_stream_vpn.json"),
     pathlib.Path("/etc/opt/chrome/policies/managed/pi_stream_vpn.json"),
@@ -46,6 +49,83 @@ DEFAULT_BASE_TZ = "Europe/Berlin"
 
 def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=False, text=True, capture_output=True, timeout=timeout)
+
+
+def get_default_mtu() -> int:
+    if VPN_MTU_FILE.is_file():
+        val = VPN_MTU_FILE.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            return int(config_util.validate_vpn_mtu(val))
+        except ValueError:
+            pass
+    return config_util.DEFAULT_WG_MTU
+
+
+def has_ipv6_unreachable_route(output: str, prefix: str = "2000::/3") -> bool:
+    for line in (output or "").splitlines():
+        tokens = line.strip().split()
+        if not tokens:
+            continue
+        if prefix in tokens[:2]:
+            return True
+    return False
+
+
+def parse_resolv_conf_nameservers(text: str) -> list[str]:
+    servers: list[str] = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith(";"):
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and parts[0].lower() == "nameserver":
+            ip_val = parts[1].strip()
+            if ip_val and ip_val not in servers:
+                servers.append(ip_val)
+    return servers
+
+
+def _read_resolv_nameservers(path: pathlib.Path | None = None) -> list[str]:
+    target = pathlib.Path("/etc/resolv.conf") if path is None else path
+    try:
+        return parse_resolv_conf_nameservers(target.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return []
+
+
+def _get_interface_mtu(iface: str) -> int | None:
+    try:
+        val = pathlib.Path(f"/sys/class/net/{iface}/mtu").read_text(encoding="utf-8").strip()
+        return int(val)
+    except (OSError, ValueError):
+        return None
+
+
+def _apply_interface_mtu(iface: str, mtu: int) -> None:
+    if not iface or mtu <= 0:
+        return
+    _run(["ip", "link", "set", "dev", iface, "mtu", str(mtu)], timeout=5)
+
+
+def _ensure_wg_sysctls() -> None:
+    desired = {
+        "net.ipv4.conf.all.src_valid_mark": "1",
+        "net.ipv4.conf.all.rp_filter": "2",
+        "net.ipv4.conf.default.rp_filter": "2",
+    }
+    for key, val in desired.items():
+        proc_path = pathlib.Path("/proc/sys") / key.replace(".", "/")
+        wrote = False
+        try:
+            proc_path.write_text(val + "\n", encoding="utf-8")
+            wrote = True
+        except OSError:
+            pass
+        if not wrote:
+            try:
+                _run(["sysctl", "-w", f"{key}={val}"], timeout=5)
+            except Exception:
+                pass
 
 
 def _split_nmcli_terse(line: str) -> list[str]:
@@ -84,6 +164,7 @@ def discover_conf_files(
     boot_wg_dir: pathlib.Path | None = None,
     boot_dir: pathlib.Path | None = None,
     local_wg_dir: pathlib.Path | None = None,
+    default_mtu: int | None = None,
 ) -> dict[str, dict]:
     """Scan local uploaded, PI_BOOT root, and PI_BOOT/wireguard for valid WireGuard .conf files."""
     if boot_wg_dir is None:
@@ -92,6 +173,8 @@ def discover_conf_files(
         boot_dir = BOOT_DIR
     if local_wg_dir is None:
         local_wg_dir = LOCAL_WG_DIR
+
+    eff_mtu = get_default_mtu() if default_mtu is None else default_mtu
 
     discovered: dict[str, dict] = {}
     scan_dirs = [
@@ -113,11 +196,13 @@ def discover_conf_files(
             try:
                 raw_text = entry.read_text(encoding="utf-8", errors="replace")
                 profile_name = config_util.sanitize_wg_profile_name(entry.name)
-                parsed = config_util.parse_wireguard_conf(raw_text)
+                parsed = config_util.parse_wireguard_conf(raw_text, default_mtu=eff_mtu)
             except (OSError, ValueError):
                 continue
 
-            digest = hashlib.sha256(parsed["sanitized_conf"].encode("utf-8")).hexdigest()
+            digest = hashlib.sha256(
+                f"{PROFILE_SCHEMA_VERSION}\n{parsed['sanitized_conf']}".encode("utf-8")
+            ).hexdigest()
             region = config_util.infer_vpn_region(profile_name, parsed["endpoint_host"])
             discovered[profile_name] = {
                 "path": entry,
@@ -250,23 +335,31 @@ def apply_browser_vpn_policy(enabled: bool, languages: list[str] | None = None) 
 
 def apply_ipv6_leak_block(enable: bool) -> None:
     if enable:
-        res = _run(
+        candidates = [
             ["ip", "-6", "route", "replace", "unreachable", "2000::/3", "dev", "lo", "proto", "static", "metric", "1"],
-            timeout=5,
-        )
-        if res.returncode != 0:
-            _run(
-                ["ip", "-6", "route", "replace", "unreachable", "2000::/3", "proto", "static", "metric", "1"],
-                timeout=5,
-            )
+            ["ip", "-6", "route", "replace", "unreachable", "2000::/3", "proto", "static", "metric", "1"],
+            ["ip", "-6", "route", "replace", "unreachable", "2000::/3"],
+        ]
+        for cmd in candidates:
+            res = _run(cmd, timeout=5)
+            if res.returncode == 0:
+                break
     else:
-        _run(["ip", "-6", "route", "del", "unreachable", "2000::/3", "dev", "lo", "proto", "static"], timeout=5)
-        _run(["ip", "-6", "route", "del", "unreachable", "2000::/3", "proto", "static"], timeout=5)
+        del_candidates = [
+            ["ip", "-6", "route", "del", "unreachable", "2000::/3", "dev", "lo", "proto", "static", "metric", "1"],
+            ["ip", "-6", "route", "del", "unreachable", "2000::/3", "dev", "lo", "proto", "static"],
+            ["ip", "-6", "route", "del", "unreachable", "2000::/3", "proto", "static"],
+            ["ip", "-6", "route", "del", "unreachable", "2000::/3"],
+        ]
+        for cmd in del_candidates:
+            _run(cmd, timeout=5)
+            if not is_ipv6_blocked():
+                break
 
 
 def is_ipv6_blocked() -> bool:
-    res = _run(["ip", "-6", "route", "show", "unreachable", "2000::/3"], timeout=5)
-    return res.returncode == 0 and "2000::/3" in res.stdout
+    res = _run(["ip", "-6", "route", "show", "type", "unreachable"], timeout=5)
+    return res.returncode == 0 and has_ipv6_unreachable_route(res.stdout, "2000::/3")
 
 
 def _load_meta() -> dict[str, dict]:
@@ -298,9 +391,31 @@ def _load_geoip_cache() -> dict:
         return {}
 
 
+def _set_geoip_error(msg: str) -> None:
+    try:
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        clean = " ".join((msg or "").split())[:240]
+        if clean:
+            GEOIP_ERROR_FILE.write_text(clean + "\n", encoding="utf-8")
+        else:
+            GEOIP_ERROR_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _get_geoip_error() -> str:
+    try:
+        if GEOIP_ERROR_FILE.is_file():
+            return GEOIP_ERROR_FILE.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        pass
+    return ""
+
+
 def _clear_geoip_cache() -> None:
     try:
         GEOIP_CACHE_FILE.unlink(missing_ok=True)
+        GEOIP_ERROR_FILE.unlink(missing_ok=True)
     except OSError:
         pass
 
@@ -380,7 +495,16 @@ def _sync_profiles_unlocked() -> dict[str, dict]:
                 os.chmod(conf_path, 0o600)
                 imp = _run(["nmcli", "connection", "import", "type", "wireguard", "file", str(conf_path)], timeout=12)
                 if imp.returncode == 0:
-                    mod = ["nmcli", "connection", "modify", name, "connection.autoconnect", "no"]
+                    mod = [
+                        "nmcli",
+                        "connection",
+                        "modify",
+                        name,
+                        "connection.autoconnect",
+                        "no",
+                        "wireguard.mtu",
+                        str(parsed["mtu"]),
+                    ]
                     if parsed["dns"]:
                         mod += ["ipv4.dns-priority", "-50", "ipv4.dns-search", "~."]
                     if not parsed["has_ipv6"]:
@@ -396,6 +520,7 @@ def _sync_profiles_unlocked() -> dict[str, dict]:
             "endpoint": parsed["endpoint"],
             "endpoint_host": parsed["endpoint_host"],
             "endpoint_port": parsed["endpoint_port"],
+            "mtu": int(parsed["mtu"]),
             "has_ipv6": bool(parsed["has_ipv6"]),
             "country": region.get("country", ""),
             "city": region.get("city", ""),
@@ -491,6 +616,7 @@ def _fetch_geoip_json(url: str) -> dict:
 def probe_geoip_and_sync(expected_profile: str) -> dict | None:
     """Query public IPv4 GeoIP over active tunnel, cache it, and refine timezone/locale."""
     geoip: dict | None = None
+    last_err = ""
     try:
         data = _fetch_geoip_json("https://ipwho.is/")
         if isinstance(data, dict) and data.get("success", True) and data.get("ip"):
@@ -505,7 +631,10 @@ def probe_geoip_and_sync(expected_profile: str) -> dict | None:
                 "timezone": str(tz_id).strip(),
                 "checked_at": round(time.time()),
             }
-    except Exception:
+        elif isinstance(data, dict) and data.get("message"):
+            last_err = f"ipwho.is: {data.get('message')}"
+    except Exception as exc:
+        last_err = f"ipwho.is: {exc}"
         geoip = None
 
     if not geoip:
@@ -521,10 +650,31 @@ def probe_geoip_and_sync(expected_profile: str) -> dict | None:
                     "timezone": str(data.get("timezone", "")).strip(),
                     "checked_at": round(time.time()),
                 }
-        except Exception:
+            elif isinstance(data, dict) and data.get("reason"):
+                last_err = f"ipapi.co: {data.get('reason')}"
+        except Exception as exc:
+            last_err = f"ipapi.co: {exc}"
             geoip = None
 
     if not geoip:
+        try:
+            data = _fetch_geoip_json("https://ifconfig.co/json")
+            if isinstance(data, dict) and data.get("ip"):
+                geoip = {
+                    "profile": expected_profile,
+                    "ip": str(data.get("ip", "")),
+                    "country": str(data.get("country", "")),
+                    "country_code": str(data.get("country_iso", "")).upper(),
+                    "city": str(data.get("city", "")),
+                    "timezone": str(data.get("time_zone", "")).strip(),
+                    "checked_at": round(time.time()),
+                }
+        except Exception as exc:
+            last_err = f"ifconfig.co: {exc}"
+            geoip = None
+
+    if not geoip:
+        _set_geoip_error(last_err or "GeoIP lookup failed")
         return None
 
     with _vpn_lock():
@@ -532,6 +682,7 @@ def probe_geoip_and_sync(expected_profile: str) -> dict | None:
             return None
         RUN_DIR.mkdir(parents=True, exist_ok=True)
         GEOIP_CACHE_FILE.write_text(json.dumps(geoip, indent=2) + "\n", encoding="utf-8")
+        _set_geoip_error("")
         meta = _load_meta()
         _sync_region_unlocked(expected_profile, meta.get(expected_profile), geoip)
     return geoip
@@ -611,11 +762,14 @@ def _connect_unlocked(
         _sync_region_unlocked(target, entry)
         return True, target
 
+    _ensure_wg_sysctls()
     up = _run(["nmcli", "--wait", "15", "connection", "up", target], timeout=20)
     if up.returncode != 0:
         _sync_region_unlocked(None)
         err = (up.stderr or up.stdout or f"Failed to start WireGuard profile '{target}'").strip()
         raise RuntimeError(err)
+
+    _apply_interface_mtu(target, int(entry.get("mtu") or get_default_mtu()))
 
     if not entry.get("has_ipv6"):
         apply_ipv6_leak_block(True)
@@ -678,6 +832,8 @@ def ensure_up(wait_uplink_sec: float = 8.0, background_geoip: bool = True) -> di
             return get_vpn_status()
         if target in active_wireguard_profiles():
             entry = meta[target]
+            _ensure_wg_sysctls()
+            _apply_interface_mtu(target, int(entry.get("mtu") or get_default_mtu()))
             if not entry.get("has_ipv6"):
                 apply_ipv6_leak_block(True)
             _sync_region_unlocked(target, entry, _load_geoip_cache() or None)
@@ -721,7 +877,7 @@ def set_sync_timezone(enabled: bool) -> dict:
 
 def save_uploaded_profile(filename: str, content: str) -> dict:
     name = config_util.sanitize_wg_profile_name(filename)
-    parsed = config_util.parse_wireguard_conf(content)
+    parsed = config_util.parse_wireguard_conf(content, default_mtu=get_default_mtu())
     with _vpn_lock():
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         LOCAL_WG_DIR.mkdir(parents=True, exist_ok=True)
@@ -775,6 +931,8 @@ def get_vpn_status(refresh_geoip: bool = False) -> dict:
         "ip": geoip.get("ip") or "",
         "timezone": geoip.get("timezone") or active_entry.get("timezone") or "",
     }
+    def_mtu = get_default_mtu()
+    active_mtu = (_get_interface_mtu(active) or active_entry.get("mtu")) if active else None
 
     profiles = [
         {
@@ -798,6 +956,10 @@ def get_vpn_status(refresh_geoip: bool = False) -> dict:
         "timezone": current_timezone(),
         "base_timezone": get_base_timezone(),
         "ipv6_blocked": is_ipv6_blocked(),
+        "mtu": active_mtu,
+        "default_mtu": def_mtu,
+        "dns": _read_resolv_nameservers(),
+        "geoip_error": "" if (not active or active_region["ip"]) else _get_geoip_error(),
         "region": active_region,
         "transfer": {
             "latest_handshake": wg_stats["latest_handshake"],

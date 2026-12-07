@@ -339,6 +339,23 @@ def sanitize_wg_profile_name(raw_name: str) -> str:
     return slug
 
 
+DEFAULT_WG_MTU = 1280
+MIN_WG_MTU = 1200
+MAX_WG_MTU = 1420
+
+
+def validate_vpn_mtu(value: str) -> str:
+    v = (value or "").strip().lower()
+    if v in ("", "auto", "default"):
+        return str(DEFAULT_WG_MTU)
+    if not v.isdigit():
+        raise ValueError(f"Invalid WireGuard MTU (expected integer {MIN_WG_MTU}-{MAX_WG_MTU}): {value}")
+    num = int(v)
+    if not (MIN_WG_MTU <= num <= MAX_WG_MTU):
+        raise ValueError(f"WireGuard MTU out of range ({MIN_WG_MTU}-{MAX_WG_MTU}): {num}")
+    return str(num)
+
+
 def validate_vpn_profile(value: str) -> str:
     v = value.strip().lower()
     if v in ("", "off", "none", "0"):
@@ -364,8 +381,13 @@ def _strip_wg_comment(val: str) -> str:
     return val.strip()
 
 
-def parse_wireguard_conf(text: str) -> dict:
+def parse_wireguard_conf(text: str, default_mtu: int = DEFAULT_WG_MTU) -> dict:
     """Parse and validate a standard WireGuard client .conf file."""
+    eff_default_mtu = (
+        int(default_mtu)
+        if isinstance(default_mtu, int) and MIN_WG_MTU <= default_mtu <= MAX_WG_MTU
+        else DEFAULT_WG_MTU
+    )
     cleaned = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     section = ""
     peer_seen = 0
@@ -424,9 +446,11 @@ def parse_wireguard_conf(text: str) -> dict:
 
     raw_dns = iface.get("dns", "").strip()
     dns_list = [d.strip() for d in raw_dns.split(",") if d.strip()] if raw_dns else []
-    mtu = iface.get("mtu", "").strip()
-    if mtu and not mtu.isdigit():
-        mtu = ""
+    raw_mtu = iface.get("mtu", "").strip()
+    if raw_mtu.isdigit():
+        mtu = str(max(MIN_WG_MTU, min(MAX_WG_MTU, int(raw_mtu))))
+    else:
+        mtu = str(eff_default_mtu)
     listen_port = iface.get("listenport", "").strip()
     if listen_port and not listen_port.isdigit():
         listen_port = ""
@@ -446,8 +470,7 @@ def parse_wireguard_conf(text: str) -> dict:
     ]
     if listen_port:
         lines.append(f"ListenPort = {listen_port}")
-    if mtu:
-        lines.append(f"MTU = {mtu}")
+    lines.append(f"MTU = {mtu}")
     if dns_list:
         lines.append(f"DNS = {', '.join(dns_list)}")
     lines += [

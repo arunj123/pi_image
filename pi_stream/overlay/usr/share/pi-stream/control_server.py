@@ -12,6 +12,7 @@ import pathlib
 import pwd
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -929,11 +930,27 @@ def _apply_boot_audio_preference() -> None:
         time.sleep(1.5)
 
 
+class DualStackThreadingHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self) -> None:
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
+def create_control_server(port: int = PORT) -> ThreadingHTTPServer:
+    try:
+        return DualStackThreadingHTTPServer(("::", port), ControlHandler)
+    except OSError:
+        return ThreadingHTTPServer(("0.0.0.0", port), ControlHandler)
+
+
 def main() -> int:
     bt_agent.start_agent_thread(PAIRING_STATE)
     threading.Thread(target=_apply_boot_audio_preference, name="boot-audio-pref", daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), ControlHandler)
-    print(f"pi-stream-control listening on 0.0.0.0:{PORT}", flush=True)
+    server = create_control_server(PORT)
+    bind_host = "::" if isinstance(server, DualStackThreadingHTTPServer) else "0.0.0.0"
+    print(f"pi-stream-control listening on [{bind_host}]:{server.server_port}", flush=True)
     server.serve_forever()
     return 0
 

@@ -23,11 +23,17 @@ if command -v wg >/dev/null 2>&1; then
     WG_IFACES="$(wg show interfaces 2>/dev/null || true)"
     if [ -n "$WG_IFACES" ]; then
         echo "VPN (WG)   : ${WG_IFACES}"
+        for wgif in $WG_IFACES; do
+            MTU_VAL="$(ip -o link show dev "$wgif" 2>/dev/null | sed -n 's/.*mtu \([0-9]*\).*/\1/p')"
+            [ -n "$MTU_VAL" ] && echo "  ${wgif} mtu  : ${MTU_VAL}"
+        done
         wg show 2>/dev/null | sed 's/^/  /' || true
     else
         echo "VPN (WG)   : off"
     fi
 fi
+DNS_VAL="$(awk '/^nameserver/{printf "%s ", $2}' /etc/resolv.conf 2>/dev/null || true)"
+[ -n "$DNS_VAL" ] && echo "DNS        : ${DNS_VAL}"
 echo "Memory     :"
 free -h
 echo "Disk (/)   :"
