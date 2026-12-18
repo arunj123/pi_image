@@ -1,0 +1,28 @@
+# Raspberry Pi Zero 2 W (64-bit) Boot Configuration — Camera + Hardware PWM Pan/Tilt
+
+# 1. 64-bit Kernel
+arm_64bit=1
+kernel=Image
+
+# 2. Pi Zero 2 W Firmware Files
+start_file=start.elf
+fixup_file=fixup.dat
+
+# 3. Memory Split (libcamera uses CMA rather than legacy gpu_mem)
+gpu_mem=16
+
+# 4. VC4 KMS + 128 MB CMA for Zero-Copy DMA-BUF Camera & Hardware H.264/MJPEG Encoder
+dtoverlay=vc4-kms-v3d,cma-128
+
+# 5. Camera Auto-Detection (supports OV5647 v1, IMX219 v2, IMX708 v3, IMX477 HQ, IMX296 GS, etc.)
+# Do NOT enable legacy start_x=1; libcamera requires direct Unicam/ISP access.
+camera_auto_detect=1
+
+# 6. Dual-Channel Hardware PWM on GPIO 12 (PWM0 = Pan) and GPIO 13 (PWM1 = Tilt)
+# Zero CPU overhead, jitter-free 50 Hz servo control via /sys/class/pwm/pwmchip0/pwm{0,1}
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+
+# 7. Serial Console, Bluetooth & USB OTG (USB Gadget Serial + DATA Mass Storage when plugged into PC)
+enable_uart=1
+dtoverlay=dwc2
+dtoverlay=miniuart-bt

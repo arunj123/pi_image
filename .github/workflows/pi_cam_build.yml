@@ -1,0 +1,133 @@
+name: Buildroot Pi Zero 2W Camera Image Build
+
+on:
+  push:
+    branches: [ master, main ]
+    paths:
+      - 'pi_cam/**'
+      - 'scripts/build_pi_cam.sh'
+      - '.github/workflows/pi_cam_build.yml'
+  pull_request:
+    branches: [ master, main ]
+    paths:
+      - 'pi_cam/**'
+      - 'scripts/build_pi_cam.sh'
+      - '.github/workflows/pi_cam_build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Scripts & Rust Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Syntax Check Shell & Init Scripts
+        run: |
+          sh -n pi_cam/board/pi0/post-build.sh
+          sh -n pi_cam/board/pi0/overlay/etc/init.d/S90network
+          sh -n pi_cam/board/pi0/overlay/etc/init.d/S91usbgadget
+          sh -n pi_cam/board/pi0/overlay/etc/init.d/S95mediamtx
+          sh -n pi_cam/board/pi0/overlay/etc/init.d/S96pi_cam_ctrl
+          sh -n pi_cam/board/pi0/overlay/etc/init.d/S98ble_daemon
+          sh -n pi_cam/board/pi0/overlay/usr/share/udhcpc/default.script
+          sh -n pi_cam/board/pi0/overlay/usr/bin/cam-status
+          bash -n pi_cam/board/pi0/post-image.sh
+          bash -n scripts/build_pi_cam.sh
+
+      - name: Run pi_cam_ctrl Rust Unit Tests
+        run: |
+          cargo test --manifest-path pi_cam/package/pi_cam_ctrl/src/Cargo.toml
+
+  build-pi0-cam:
+    name: Build Pi Zero 2W Camera Image
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Reclaim Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Buildroot Host Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential file cpio rsync bc unzip wget git \
+            python3 python3-yaml python3-ply python3-jinja2 \
+            dosfstools mtools genimage ccache xz-utils
+
+      - name: Clone Buildroot 2025.11.x
+        run: |
+          git clone --depth 1 -b 2025.11.x https://github.com/buildroot/buildroot.git buildroot
+
+      - name: Cache Buildroot Downloads (dl/)
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: br-cam-dl-2025.11-${{ hashFiles('pi_cam/configs/raspberrypizero2w_cam_64_defconfig', 'pi_cam/package/mediamtx/mediamtx.hash') }}
+          restore-keys: |
+            br-cam-dl-2025.11-
+
+      - name: Cache ccache (cortex-a53)
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildroot-ccache
+          key: br-cam-ccache-a53-${{ github.sha }}
+          restore-keys: |
+            br-cam-ccache-a53-
+
+      - name: Configure & Build pi0-cam
+        env:
+          CCACHE_COMPRESS: "1"
+          CCACHE_MAXSIZE: "1500M"
+        run: |
+          mkdir -p dl output/pi0-cam
+          make -C buildroot \
+            BR2_EXTERNAL="$PWD/pi_cam" \
+            O="$PWD/output/pi0-cam" \
+            BR2_DL_DIR="$PWD/dl" \
+            raspberrypizero2w_cam_64_defconfig
+
+          echo "BR2_CCACHE=y" >> output/pi0-cam/.config
+          make -C buildroot \
+            BR2_EXTERNAL="$PWD/pi_cam" \
+            O="$PWD/output/pi0-cam" \
+            BR2_DL_DIR="$PWD/dl" \
+            olddefconfig
+
+          make -C buildroot \
+            BR2_EXTERNAL="$PWD/pi_cam" \
+            O="$PWD/output/pi0-cam" \
+            BR2_DL_DIR="$PWD/dl"
+
+      - name: Package & Checksum SD Card Image
+        run: |
+          cp output/pi0-cam/images/sdcard.img output/pi0-cam/images/pi0-cam-sdcard.img
+          xz -T0 -6 -kf output/pi0-cam/images/pi0-cam-sdcard.img
+          sha256sum output/pi0-cam/images/pi0-cam-sdcard.img output/pi0-cam/images/pi0-cam-sdcard.img.xz > output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+          {
+            echo "### Pi Zero 2 W Camera & Pan-Tilt Image"
+            echo '```'
+            ls -lh output/pi0-cam/images/pi0-cam-sdcard.img*
+            cat output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SD Card Image Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi0-cam-sdcard-image
+          path: |
+            output/pi0-cam/images/pi0-cam-sdcard.img.xz
+            output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+          retention-days: 14

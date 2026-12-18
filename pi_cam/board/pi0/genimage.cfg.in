@@ -1,0 +1,45 @@
+image boot.vfat {
+	vfat {
+		extraargs = "-F 32 -s 4 -n BOOT"
+		files = {
+#BOOT_FILES#
+		}
+	}
+	size = 256M
+}
+
+image data.vfat {
+	vfat {
+		extraargs = "-F 16 -n DATA"
+		files = {
+			"seedrng",
+			"cam.conf",
+			"README.txt"
+		}
+	}
+	size = 64M
+}
+
+# 3-partition MBR image: boot (FAT32), rootfs (RO SquashFS), data (RW FAT16)
+image sdcard.img {
+	hdimage {
+	}
+
+	partition boot {
+		partition-type = 0xC
+		bootable = "true"
+		offset = 4M
+		image = "boot.vfat"
+	}
+
+	partition rootfs {
+		partition-type = 0x83
+		image = "rootfs.squashfs"
+	}
+
+	partition data {
+		partition-type = 0xE
+		image = "data.vfat"
+		size = 64M
+	}
+}

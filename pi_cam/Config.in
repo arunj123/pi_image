@@ -1,0 +1,5 @@
+menu "Pi Camera & Pan-Tilt Applications"
+	source "$BR2_EXTERNAL_PI_CAM_PATH/package/pi_cam_ctrl/Config.in"
+	source "$BR2_EXTERNAL_PI_CAM_PATH/package/mediamtx/Config.in"
+	source "$BR2_EXTERNAL_PI_CAM_PATH/package/ble_daemon/Config.in"
+endmenu

@@ -1,0 +1,34 @@
+# MediaMTX configuration for Pi Zero 2 W low-latency hardware H.264 streaming
+logLevel: warn
+logDestinations: [stdout]
+
+# Disable unused protocols to minimize RAM usage on Pi Zero 2 W (512 MB)
+api: no
+metrics: no
+pprof: no
+rtmp: no
+srt: no
+
+# RTSP (local publisher from pi-cam-ctrl + LAN clients like VLC / Home Assistant / Frigate)
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp, udp]
+
+# WebRTC (WHEP) — sub-250ms browser playback
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigin: '*'
+webrtcLocalUDPAddress: :8189
+
+# LL-HLS fallback for iOS/Safari players
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigin: '*'
+hlsVariant: lowLatency
+hlsSegmentCount: 3
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+
+paths:
+  cam:
+    source: publisher

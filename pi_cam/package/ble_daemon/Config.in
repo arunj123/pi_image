@@ -1,0 +1,4 @@
+config BR2_PACKAGE_BLE_DAEMON
+	bool "ble_daemon"
+	help
+	  Optional direct-HCI BLE Wi-Fi provisioning daemon (reused from pi_gateway).

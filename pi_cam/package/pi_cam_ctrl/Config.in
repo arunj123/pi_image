@@ -1,0 +1,8 @@
+config BR2_PACKAGE_PI_CAM_CTRL
+	bool "pi_cam_ctrl"
+	depends on BR2_PACKAGE_HOST_RUSTC_TARGET_ARCH_SUPPORTS
+	select BR2_PACKAGE_HOST_RUSTC
+	help
+	  High-performance, zero-dependency Rust daemon for Raspberry Pi
+	  Zero 2 W hardware-accelerated camera streaming (WebRTC/RTSP +
+	  zero-copy MJPEG) and dual-channel hardware PWM pan-tilt control.

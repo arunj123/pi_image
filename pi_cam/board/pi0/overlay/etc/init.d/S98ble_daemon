@@ -1,0 +1,31 @@
+#!/bin/sh
+
+DAEMON="/usr/bin/ble_daemon"
+PIDFILE="/var/run/ble_daemon.pid"
+
+case "$1" in
+    start)
+        ENABLE_BLE=0
+        # shellcheck disable=SC1091
+        [ -f /tmp/cam.conf ] && . /tmp/cam.conf
+        if [ "${ENABLE_BLE}" != "1" ]; then
+            exit 0
+        fi
+        [ -x "$DAEMON" ] || exit 0
+        echo "[BLE] Starting ble_daemon..."
+        start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON"
+        ;;
+    stop)
+        start-stop-daemon -K -q -p "$PIDFILE" 2>/dev/null || true
+        rm -f "$PIDFILE"
+        ;;
+    restart)
+        "$0" stop
+        sleep 1
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac

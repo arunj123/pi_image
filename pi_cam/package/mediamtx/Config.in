@@ -1,0 +1,6 @@
+config BR2_PACKAGE_MEDIAMTX
+	bool "mediamtx"
+	depends on BR2_aarch64
+	help
+	  Ready-to-use zero-dependency live media server supporting WebRTC
+	  (WHEP), RTSP, and LL-HLS for low-latency H.264 camera streaming.

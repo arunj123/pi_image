@@ -1,0 +1,38 @@
+#!/bin/sh
+
+echo "============================================"
+echo " Pi Zero 2 W Camera & Pan-Tilt Health Check"
+echo "============================================"
+
+if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+    RAW_TEMP=$(cat /sys/class/thermal/thermal_zone0/temp)
+    echo "CPU Temp   : $((RAW_TEMP / 1000)).$(((RAW_TEMP % 1000) / 100)) C"
+fi
+
+echo "Uptime     : $(uptime)"
+echo "Memory     : $(free -m | awk '/Mem:/ {print $3 " MB used / " $2 " MB total"}')"
+
+IP=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)
+echo "wlan0 IP   : ${IP:-none}"
+iw dev wlan0 link 2>/dev/null | grep -E "SSID|signal|tx bitrate" || true
+
+echo ""
+echo "--- Hardware ---"
+echo "Media Devs : $(ls /dev/media* 2>/dev/null | tr '\n' ' ' || echo none)"
+echo "Video Devs : $(ls /dev/video* 2>/dev/null | tr '\n' ' ' || echo none)"
+echo "HW PWM     : $(ls /sys/class/pwm 2>/dev/null | tr '\n' ' ' || echo none)"
+
+echo ""
+echo "--- Services ---"
+pgrep -a mediamtx >/dev/null 2>&1 && echo "mediamtx   : RUNNING" || echo "mediamtx   : STOPPED"
+pgrep -a pi-cam-ctrl >/dev/null 2>&1 && echo "pi-cam-ctrl: RUNNING" || echo "pi-cam-ctrl: STOPPED"
+pgrep -a rpicam-vid >/dev/null 2>&1 && echo "rpicam-vid : RUNNING" || (pgrep -a libcamera-vid >/dev/null 2>&1 && echo "libcamera-vid: RUNNING" || echo "camera-vid : STOPPED")
+
+if [ -n "$IP" ]; then
+    echo ""
+    echo "--- Endpoints ---"
+    echo "Web UI     : http://${IP}/"
+    echo "WebRTC     : http://${IP}:8889/cam/whep"
+    echo "RTSP       : rtsp://${IP}:8554/cam"
+    echo "MJPEG (B)  : http://${IP}/stream.mjpeg"
+fi

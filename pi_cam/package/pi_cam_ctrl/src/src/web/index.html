@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pi Zero 2W Camera &amp; Pan-Tilt</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --ok: #3fb950; --warn: #d29922; --danger: #f85149;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--card); flex-wrap: wrap; gap: 10px; }
+  header h1 { font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  .dot.ok { background: var(--ok); }
+  .stats { display: flex; gap: 14px; font-size: 0.82rem; color: var(--muted); flex-wrap: wrap; }
+  .stats b { color: var(--text); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .video-wrap { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; }
+  video, #mjpegImg { width: 100%; height: 100%; object-fit: contain; display: none; }
+  .video-overlay { position: absolute; top: 10px; left: 10px; background: rgba(13,17,23,.75); padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; color: var(--text); border: 1px solid var(--border); }
+  .stream-links { margin-top: 10px; font-size: 0.8rem; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+  .stream-links code { background: #0d1117; padding: 2px 6px; border-radius: 4px; color: var(--accent); }
+  .panel { display: flex; flex-direction: column; gap: 14px; }
+  h2 { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
+  .pad-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .joystick { width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, #1f2937 0%, #0d1117 75%); border: 2px solid var(--border); position: relative; touch-action: none; cursor: grab; }
+  .joystick::before, .joystick::after { content: ""; position: absolute; background: rgba(139,148,158,0.2); }
+  .joystick::before { width: 1px; height: 100%; left: 50%; top: 0; }
+  .joystick::after { height: 1px; width: 100%; top: 50%; left: 0; }
+  .knob { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 18px rgba(88,166,255,0.45); pointer-events: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; }
+  button, select, input { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  button.active { background: #1f6feb; border-color: #58a6ff; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+  .sliders label { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
+  .sliders input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .preset-chip { display: inline-flex; align-items: center; gap: 6px; background: #21262d; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 0.8rem; }
+  .preset-chip span { cursor: pointer; }
+  .preset-chip .del { color: var(--danger); font-weight: bold; }
+  .hint { font-size: 0.75rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="wsDot" class="dot"></span> Pi Zero 2W Camera &amp; Pan-Tilt</h1>
+  <div class="stats">
+    <span>Temp: <b id="stTemp">--</b>°C</span>
+    <span>RAM: <b id="stRam">--</b></span>
+    <span>Wi-Fi: <b id="stWifi">--</b> dBm</span>
+    <span>PWM: <b id="stPwm">--</b></span>
+    <span>Frames: <b id="stFrames">0</b></span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="video-wrap">
+      <video id="rtcVideo" autoplay playsinline muted></video>
+      <img id="mjpegImg" alt="MJPEG Live Stream">
+      <div id="streamBadge" class="video-overlay">Connecting...</div>
+    </div>
+    <div class="stream-links">
+      <span>RTSP: <code id="rtspUrl">rtsp://...:8554/cam</code></span>
+      <span>WebRTC: <code id="whepUrl">http://...:8889/cam/whep</code></span>
+      <span>MJPEG: <code>/stream.mjpeg</code></span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="card">
+      <h2>Pan / Tilt Control</h2>
+      <div class="pad-wrap">
+        <div id="joystick" class="joystick"><div id="knob" class="knob"></div></div>
+        <div class="dpad">
+          <div></div><button id="btnUp">▲</button><div></div>
+          <button id="btnLeft">◀</button><button id="btnHome" class="primary">HOME</button><button id="btnRight">▶</button>
+          <div></div><button id="btnDown">▼</button><div></div>
+        </div>
+        <div class="hint">Drag joystick, use D-pad, or press WASD / Arrow keys (H = Home)</div>
+      </div>
+      <div class="sliders">
+        <label><span>Pan</span><b id="lblPan">90.0°</b></label>
+        <input id="slPan" type="range" min="0" max="180" value="90">
+        <label><span>Tilt</span><b id="lblTilt">90.0°</b></label>
+        <input id="slTilt" type="range" min="20" max="160" value="90">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Stream &amp; Camera</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button id="modeWebRtc" class="active">Mode A: WebRTC H.264</button>
+        <button id="modeMjpeg">Mode B: Rust MJPEG</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <select id="selRes">
+          <option value="1280x720">1280×720 (720p)</option>
+          <option value="1920x1080">1920×1080 (1080p)</option>
+          <option value="640x480">640×480 (480p)</option>
+        </select>
+        <select id="selFps">
+          <option value="30">30 FPS</option>
+          <option value="24">24 FPS</option>
+          <option value="15">15 FPS</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="btnHflip">H-Flip: Off</button>
+        <button id="btnVflip">V-Flip: Off</button>
+        <button id="btnApplyCam" class="primary">Apply</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Presets</h2>
+      <div class="row">
+        <input id="presetName" type="text" placeholder="Preset name (e.g. Door)">
+        <button id="btnSavePreset" class="primary" style="flex:0 0 auto">Save</button>
+      </div>
+      <div id="presetList" class="presets"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let ws = null, pc = null, currentMode = null, camCfg = { mode: 'webrtc', hflip: false, vflip: false, webrtc_port: 8889, rtsp_port: 8554, rtsp_path: 'cam' };
+let draggingSlider = false;
+
+function wsSend(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/control`);
+  ws.onopen = () => { $('wsDot').classList.add('ok'); };
+  ws.onclose = () => { $('wsDot').classList.remove('ok'); setTimeout(connectWs, 1500); };
+  ws.onmessage = (ev) => {
+    try { updateUI(JSON.parse(ev.data)); } catch (_) {}
+  };
+}
+
+function updateUI(data) {
+  if (data.telemetry) {
+    $('stTemp').textContent = data.telemetry.temp_c.toFixed(1);
+    $('stRam').textContent = `${data.telemetry.mem_used_mb}/${data.telemetry.mem_total_mb} MB`;
+    $('stWifi').textContent = data.telemetry.wifi_rssi_dbm || '--';
+  }
+  if (data.servo) {
+    $('lblPan').textContent = `${data.servo.pan.toFixed(1)}°`;
+    $('lblTilt').textContent = `${data.servo.tilt.toFixed(1)}°`;
+    $('stPwm').textContent = data.servo.hardware_pwm ? (data.servo.engaged ? 'HW Active' : 'HW Idle') : 'Mock';
+    $('slPan').min = data.servo.pan_min; $('slPan').max = data.servo.pan_max;
+    $('slTilt').min = data.servo.tilt_min; $('slTilt').max = data.servo.tilt_max;
+    if (!draggingSlider) {
+      $('slPan').value = Math.round(data.servo.pan);
+      $('slTilt').value = Math.round(data.servo.tilt);
+    }
+  }
+  if (data.camera) {
+    camCfg = data.camera;
+    $('stFrames').textContent = data.camera.frames;
+    $('rtspUrl').textContent = `rtsp://${location.hostname}:${camCfg.rtsp_port}/${camCfg.rtsp_path}`;
+    $('whepUrl').textContent = `http://${location.hostname}:${camCfg.webrtc_port}/${camCfg.rtsp_path}/whep`;
+    $('modeWebRtc').classList.toggle('active', camCfg.mode === 'webrtc');
+    $('modeMjpeg').classList.toggle('active', camCfg.mode === 'mjpeg');
+    $('btnHflip').textContent = `H-Flip: ${camCfg.hflip ? 'On' : 'Off'}`;
+    $('btnVflip').textContent = `V-Flip: ${camCfg.vflip ? 'On' : 'Off'}`;
+    if (currentMode !== camCfg.mode) {
+      currentMode = camCfg.mode;
+      startPlayer(currentMode);
+    }
+  }
+}
+
+function stopWebRtc() {
+  if (pc) { try { pc.close(); } catch (_) {} pc = null; }
+  $('rtcVideo').srcObject = null;
+}
+
+async function startPlayer(mode) {
+  stopWebRtc();
+  $('mjpegImg').src = '';
+  if (mode === 'mjpeg') {
+    $('rtcVideo').style.display = 'none';
+    $('mjpegImg').style.display = 'block';
+    $('mjpegImg').src = `/stream.mjpeg?t=${Date.now()}`;
+    $('streamBadge').textContent = 'Mode B · Rust HW MJPEG';
+    return;
+  }
+  $('mjpegImg').style.display = 'none';
+  $('rtcVideo').style.display = 'block';
+  $('streamBadge').textContent = 'Mode A · Connecting WebRTC...';
+  try {
+    pc = new RTCPeerConnection({ iceServers: [] });
+    pc.addTransceiver('video', { direction: 'recvonly' });
+    pc.ontrack = (ev) => {
+      $('rtcVideo').srcObject = ev.streams[0];
+      $('streamBadge').textContent = 'Mode A · WebRTC H.264 Live';
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected')) {
+        if (currentMode === 'webrtc') setTimeout(() => startPlayer('webrtc'), 2000);
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    const whep = `http://${location.hostname}:${camCfg.webrtc_port}/${camCfg.rtsp_path}/whep`;
+    const res = await fetch(whep, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: offer.sdp });
+    if (!res.ok) throw new Error(`WHEP HTTP ${res.status}`);
+    const answerSdp = await res.text();
+    await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+  } catch (err) {
+    $('streamBadge').textContent = `WebRTC retrying (${err.message})`;
+    if (currentMode === 'webrtc') setTimeout(() => startPlayer('webrtc'), 2500);
+  }
+}
+
+// Virtual Joystick (continuous velocity jog with watchdog)
+const joy = $('joystick'), knob = $('knob');
+let joyActive = false, joyTimer = null, joyPanVel = 0, joyTiltVel = 0;
+
+function updateJoy(clientX, clientY) {
+  const r = joy.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const maxR = r.width / 2 - 24;
+  let dx = clientX - cx, dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = dx * maxR / dist; dy = dy * maxR / dist; }
+  knob.style.left = `${50 + (dx / (r.width / 2)) * 50}%`;
+  knob.style.top = `${50 + (dy / (r.height / 2)) * 50}%`;
+  joyPanVel = (dx / maxR) * 90;
+  joyTiltVel = (-dy / maxR) * 90;
+}
+
+function stopJoy() {
+  joyActive = false;
+  if (joyTimer) { clearInterval(joyTimer); joyTimer = null; }
+  knob.style.left = '50%'; knob.style.top = '50%';
+  joyPanVel = 0; joyTiltVel = 0;
+  wsSend({ cmd: 'jog', pan_vel: 0, tilt_vel: 0 });
+}
+
+joy.addEventListener('pointerdown', (e) => {
+  joy.setPointerCapture(e.pointerId);
+  joyActive = true;
+  updateJoy(e.clientX, e.clientY);
+  wsSend({ cmd: 'jog', pan_vel: joyPanVel, tilt_vel: joyTiltVel });
+  joyTimer = setInterval(() => wsSend({ cmd: 'jog', pan_vel: joyPanVel, tilt_vel: joyTiltVel }), 100);
+});
+joy.addEventListener('pointermove', (e) => { if (joyActive) updateJoy(e.clientX, e.clientY); });
+joy.addEventListener('pointerup', stopJoy);
+joy.addEventListener('pointercancel', stopJoy);
+
+// D-pad & Keyboard
+function bindJogBtn(id, pv, tv) {
+  let t = null;
+  const start = (e) => { e.preventDefault(); wsSend({ cmd: 'jog', pan_vel: pv, tilt_vel: tv }); t = setInterval(() => wsSend({ cmd: 'jog', pan_vel: pv, tilt_vel: tv }), 120); };
+  const stop = () => { if (t) { clearInterval(t); t = null; } wsSend({ cmd: 'jog', pan_vel: 0, tilt_vel: 0 }); };
+  $(id).addEventListener('pointerdown', start);
+  $(id).addEventListener('pointerup', stop);
+  $(id).addEventListener('pointerleave', stop);
+}
+bindJogBtn('btnLeft', -65, 0);
+bindJogBtn('btnRight', 65, 0);
+bindJogBtn('btnUp', 0, 65);
+bindJogBtn('btnDown', 0, -65);
+$('btnHome').onclick = () => wsSend({ cmd: 'home' });
+
+// Sliders
+for (const el of [$('slPan'), $('slTilt')]) {
+  el.addEventListener('pointerdown', () => draggingSlider = true);
+  el.addEventListener('pointerup', () => draggingSlider = false);
+  el.addEventListener('input', () => wsSend({ pan: Number($('slPan').value), tilt: Number($('slTilt').value) }));
+}
+
+// Keyboard WASD / Arrows
+const keys = new Set();
+let keyTimer = null;
+function pushKeyJog() {
+  let pv = 0, tv = 0;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) pv -= 70;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) pv += 70;
+  if (keys.has('ArrowUp') || keys.has('KeyW')) tv += 70;
+  if (keys.has('ArrowDown') || keys.has('KeyS')) tv -= 70;
+  wsSend({ cmd: 'jog', pan_vel: pv, tilt_vel: tv });
+}
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  if (e.code === 'KeyH') { wsSend({ cmd: 'home' }); return; }
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)) {
+    e.preventDefault();
+    if (!keys.has(e.code)) {
+      keys.add(e.code);
+      pushKeyJog();
+      if (!keyTimer) keyTimer = setInterval(pushKeyJog, 120);
+    }
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (keys.delete(e.code)) {
+    if (keys.size === 0 && keyTimer) { clearInterval(keyTimer); keyTimer = null; }
+    pushKeyJog();
+  }
+});
+
+// Camera Controls
+$('modeWebRtc').onclick = () => wsSend({ cmd: 'camera', mode: 'webrtc' });
+$('modeMjpeg').onclick = () => wsSend({ cmd: 'camera', mode: 'mjpeg' });
+$('btnHflip').onclick = () => wsSend({ cmd: 'camera', hflip: !camCfg.hflip });
+$('btnVflip').onclick = () => wsSend({ cmd: 'camera', vflip: !camCfg.vflip });
+$('btnApplyCam').onclick = () => {
+  const [w, h] = $('selRes').value.split('x').map(Number);
+  wsSend({ cmd: 'camera', width: w, height: h, fps: Number($('selFps').value) });
+};
+
+// Presets
+async function refreshPresets() {
+  const res = await fetch('/api/presets');
+  const data = await res.json();
+  const wrap = $('presetList');
+  wrap.innerHTML = '';
+  for (const p of data.presets || []) {
+    const chip = document.createElement('div');
+    chip.className = 'preset-chip';
+    const lbl = document.createElement('span');
+    lbl.textContent = `${p.name} (${Math.round(p.pan)}°,${Math.round(p.tilt)}°)`;
+    lbl.onclick = () => wsSend({ pan: p.pan, tilt: p.tilt });
+    const del = document.createElement('span');
+    del.className = 'del'; del.textContent = '×';
+    del.onclick = async () => {
+      await fetch('/api/presets', { method: 'DELETE', body: JSON.stringify({ name: p.name }) });
+      refreshPresets();
+    };
+    chip.append(lbl, del);
+    wrap.appendChild(chip);
+  }
+}
+$('btnSavePreset').onclick = async () => {
+  const name = $('presetName').value.trim();
+  if (!name) return;
+  await fetch('/api/presets', { method: 'POST', body: JSON.stringify({ name }) });
+  $('presetName').value = '';
+  refreshPresets();
+};
+
+connectWs();
+refreshPresets();
+</script>
+</body>
+</html>

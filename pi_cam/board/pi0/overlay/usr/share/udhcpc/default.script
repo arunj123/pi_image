@@ -1,0 +1,30 @@
+#!/bin/sh
+
+[ -z "$1" ] && exit 1
+
+RESOLV_CONF="/tmp/resolv.conf"
+
+case "$1" in
+    deconfig)
+        ip addr flush dev "$interface" 2>/dev/null || true
+        ;;
+    renew|bound)
+        ip addr flush dev "$interface" 2>/dev/null || true
+        ip addr add "${ip}/${mask}" dev "$interface"
+        if [ -n "$router" ]; then
+            ip route del default 2>/dev/null || true
+            for r in $router; do
+                ip route add default via "$r" dev "$interface"
+                break
+            done
+        fi
+        tmp_resolv="${RESOLV_CONF}.new"
+        : > "$tmp_resolv"
+        for d in $dns; do
+            echo "nameserver $d" >> "$tmp_resolv"
+        done
+        mv -f "$tmp_resolv" "$RESOLV_CONF"
+        ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 &
+        ;;
+esac
+exit 0

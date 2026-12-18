@@ -1,0 +1,82 @@
+# Raspberry Pi Zero 2 W (BCM2710A1 / Cortex-A53) Camera + Hardware PWM Kernel Fragment
+# Applied on top of base Raspberry Pi 6.12 arm64 linux_kconfig.
+# Maximizes hardware acceleration: Unicam CSI-2 -> BCM2835 ISP -> BCM2835 V4L2 M2M H.264/MJPEG
+# via zero-copy DMA-BUF CMA heaps, plus dual-channel hardware PWM for jitter-free servo control.
+
+# --- Zero-Copy DMA-BUF & CMA Heaps ---
+CONFIG_CMA=y
+CONFIG_CMA_AREAS=7
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+CONFIG_DMABUF_HEAPS_CMA=y
+
+# --- Camera Pipeline: Media Controller, Unicam CSI-2, BCM2835 ISP & Hardware Codec ---
+CONFIG_MEDIA_SUPPORT=y
+CONFIG_MEDIA_CAMERA_SUPPORT=y
+CONFIG_MEDIA_CONTROLLER=y
+CONFIG_VIDEO_DEV=y
+CONFIG_VIDEO_V4L2_SUBDEV_API=y
+CONFIG_V4L_MEM2MEM_DRIVERS=y
+CONFIG_STAGING=y
+CONFIG_STAGING_MEDIA=y
+CONFIG_BCM2835_VCHIQ=y
+CONFIG_VIDEO_BCM2835_UNICAM=m
+CONFIG_VIDEO_BCM2835_UNICAM_LEGACY=m
+CONFIG_VIDEO_ISP_BCM2835=m
+CONFIG_VIDEO_CODEC_BCM2835=m
+CONFIG_DRM=y
+CONFIG_DRM_VC4=m
+
+# --- All Official & Common Raspberry Pi CSI Camera Sensors ---
+CONFIG_VIDEO_OV5647=m
+CONFIG_VIDEO_IMX219=m
+CONFIG_VIDEO_IMX258=m
+CONFIG_VIDEO_IMX283=m
+CONFIG_VIDEO_IMX290=m
+CONFIG_VIDEO_IMX296=m
+CONFIG_VIDEO_IMX335=m
+CONFIG_VIDEO_IMX415=m
+CONFIG_VIDEO_IMX477=m
+CONFIG_VIDEO_IMX500=m
+CONFIG_VIDEO_IMX519=m
+CONFIG_VIDEO_IMX708=m
+
+# --- Hardware PWM (Built-in for immediate /sys/class/pwm/pwmchip0 availability on boot) ---
+CONFIG_PWM=y
+CONFIG_PWM_SYSFS=y
+CONFIG_PWM_BCM2835=y
+
+# --- Pi Zero 2 W USB OTG + Gadget Mode ---
+# CONFIG_PCI is not set
+# CONFIG_BCMGENET is not set
+# CONFIG_USB_XHCI_HCD is not set
+CONFIG_USB_DWC2=y
+CONFIG_USB_GADGET=y
+CONFIG_USB_CONFIGFS=y
+
+# --- Low-Latency Wi-Fi Streaming & Crypto Offload ---
+CONFIG_NET_SCH_FQ_CODEL=y
+CONFIG_NET_SCH_DEFAULT=y
+CONFIG_DEFAULT_FQ_CODEL=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_BBR=y
+CONFIG_CRYPTO_AES_ARM64=y
+CONFIG_CRYPTO_AES_ARM64_BS=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+
+# --- Strip Unused Subsystems for Fast Builds & Small SquashFS ---
+# CONFIG_SOUND is not set
+# CONFIG_CAN is not set
+# CONFIG_NFC is not set
+# CONFIG_INPUT_JOYSTICK is not set
+# CONFIG_INPUT_TOUCHSCREEN is not set
+# CONFIG_INPUT_TABLET is not set
+# CONFIG_CEPH_FS is not set
+# CONFIG_CIFS is not set
+# CONFIG_NFS_FS is not set
+# CONFIG_NFSD is not set
+# CONFIG_BTRFS_FS is not set
+# CONFIG_XFS_FS is not set
+# CONFIG_OCFS2_FS is not set
+# CONFIG_GFS2_FS is not set
+# CONFIG_FTRACE is not set

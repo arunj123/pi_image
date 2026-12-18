@@ -1,0 +1,224 @@
+#!/bin/sh
+
+DATA_DIR="/mnt/data"
+CAM_CONF="$DATA_DIR/cam.conf"
+WIFI_CONF="$DATA_DIR/wifi.conf"
+PRESETS_SRC="$DATA_DIR/presets.txt"
+DEFAULT_CAM_CONF="/etc/cam_defaults.conf"
+DHCP_SCRIPT="/usr/share/udhcpc/default.script"
+
+log() {
+    echo "[CAM-NET] $1"
+}
+
+apply_sysctls() {
+    for f in /etc/sysctl.d/*.conf; do
+        [ -f "$f" ] && sysctl -p "$f" >/dev/null 2>&1 || true
+    done
+}
+
+enable_rps() {
+    iface="$1"
+    for q in /sys/class/net/"$iface"/queues/rx-*/rps_cpus; do
+        [ -w "$q" ] && echo f > "$q" 2>/dev/null || true
+    done
+}
+
+load_data_partition() {
+    log "Waiting for Data Partition (/dev/mmcblk0p3)..."
+    TIMEOUT=0
+    while [ ! -b "/dev/mmcblk0p3" ]; do
+        sleep 1
+        TIMEOUT=$((TIMEOUT + 1))
+        if [ "$TIMEOUT" -ge 30 ]; then
+            log "WARNING: /dev/mmcblk0p3 not found; using built-in defaults."
+            break
+        fi
+    done
+
+    if [ -b "/dev/mmcblk0p3" ]; then
+        mkdir -p "$DATA_DIR"
+        if mountpoint -q "$DATA_DIR"; then
+            umount -f "$DATA_DIR" 2>/dev/null || true
+        fi
+
+        fsck.vfat -a -w /dev/mmcblk0p3 >/dev/null 2>&1 || true
+        if mount -o rw /dev/mmcblk0p3 "$DATA_DIR"; then
+            mkdir -p "$DATA_DIR/seedrng" 2>/dev/null || true
+            seedrng || true
+
+            if [ ! -f "$CAM_CONF" ] && [ -f "$DEFAULT_CAM_CONF" ]; then
+                cp "$DEFAULT_CAM_CONF" "$CAM_CONF"
+            fi
+
+            [ -f "$CAM_CONF" ] && tr -d '\r' < "$CAM_CONF" > /tmp/cam.conf
+            [ -f "$WIFI_CONF" ] && tr -d '\r' < "$WIFI_CONF" > /tmp/wifi.conf
+            [ -f "$PRESETS_SRC" ] && tr -d '\r' < "$PRESETS_SRC" > /tmp/presets.json
+
+            sync
+            umount "$DATA_DIR" 2>/dev/null || true
+            touch /tmp/provisioning_active
+        else
+            log "WARNING: Could not mount /dev/mmcblk0p3; using defaults."
+        fi
+    fi
+
+    if [ ! -f /tmp/cam.conf ] && [ -f "$DEFAULT_CAM_CONF" ]; then
+        cp "$DEFAULT_CAM_CONF" /tmp/cam.conf
+    fi
+}
+
+wait_for_wlan0() {
+    i=0
+    while [ ! -d /sys/class/net/wlan0 ] && [ "$i" -lt 20 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    [ -d /sys/class/net/wlan0 ]
+}
+
+start_wifi_client() {
+    wpa_cfg="/tmp/wpa_supplicant.conf"
+    if [ -f /tmp/wifi.conf ]; then
+        cp /tmp/wifi.conf "$wpa_cfg"
+    elif [ -n "${WIFI_SSID:-}" ]; then
+        cat > "$wpa_cfg" <<EOF
+ctrl_interface=/var/run/wpa_supplicant
+country=${WIFI_COUNTRY:-DE}
+update_config=1
+
+network={
+    ssid="${WIFI_SSID}"
+    psk="${WIFI_PASS}"
+    key_mgmt=WPA-PSK SAE
+}
+EOF
+    else
+        return 1
+    fi
+
+    log "Starting Wi-Fi client on wlan0..."
+    ip link set wlan0 up
+    iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
+    iw dev wlan0 set power_save off 2>/dev/null || true
+    enable_rps wlan0
+
+    wpa_supplicant -B -i wlan0 -c "$wpa_cfg" -D nl80211
+    # Wait up to 15s for association
+    wait_sec=0
+    while [ "$wait_sec" -lt 15 ]; do
+        if wpa_cli -i wlan0 status 2>/dev/null | grep -q "wpa_state=COMPLETED"; then
+            log "Wi-Fi associated! Requesting DHCP lease..."
+            udhcpc -i wlan0 -s "$DHCP_SCRIPT" -t 8 -T 2 -b -p /var/run/udhcpc.wlan0.pid
+            return 0
+        fi
+        sleep 1
+        wait_sec=$((wait_sec + 1))
+    done
+
+    log "Wi-Fi client connection timed out."
+    killall wpa_supplicant 2>/dev/null || true
+    return 1
+}
+
+start_ap_mode() {
+    ap_ssid="${AP_SSID:-PiZero-Cam}"
+    ap_pass="${AP_PASS:-picam1234}"
+    ap_chan="${AP_CHANNEL:-6}"
+    ap_ip="${AP_IP:-192.168.60.1}"
+    ap_start="${AP_DHCP_START:-192.168.60.10}"
+    ap_end="${AP_DHCP_END:-192.168.60.50}"
+
+    log "Starting standalone Wi-Fi AP (${ap_ssid} @ ${ap_ip})..."
+    killall wpa_supplicant udhcpc hostapd dnsmasq 2>/dev/null || true
+
+    ip addr flush dev wlan0 2>/dev/null || true
+    ip link set wlan0 up
+    iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
+    iw dev wlan0 set power_save off 2>/dev/null || true
+    enable_rps wlan0
+    ip addr add "${ap_ip}/24" dev wlan0
+
+    cat > /tmp/hostapd.conf <<EOF
+interface=wlan0
+driver=nl80211
+ssid=${ap_ssid}
+country_code=${WIFI_COUNTRY:-DE}
+hw_mode=g
+channel=${ap_chan}
+ieee80211n=1
+wmm_enabled=1
+auth_algs=1
+wpa=2
+wpa_passphrase=${ap_pass}
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+EOF
+
+    cat > /tmp/dnsmasq.conf <<EOF
+interface=wlan0
+bind-interfaces
+dhcp-range=${ap_start},${ap_end},255.255.255.0,12h
+dhcp-option=3,${ap_ip}
+dhcp-option=6,${ap_ip}
+address=/pizero-cam.local/${ap_ip}
+address=/cam.local/${ap_ip}
+EOF
+
+    hostapd -B /tmp/hostapd.conf
+    dnsmasq -C /tmp/dnsmasq.conf
+    log "AP mode ready: connect to '${ap_ssid}' and open http://${ap_ip}/"
+}
+
+start() {
+    apply_sysctls
+    ip link set lo up 2>/dev/null || true
+    load_data_partition
+
+    # shellcheck disable=SC1091
+    [ -f /tmp/cam.conf ] && . /tmp/cam.conf
+
+    if ! wait_for_wlan0; then
+        log "ERROR: wlan0 interface not found!"
+        return 0
+    fi
+
+    mode="${NET_MODE:-auto}"
+    case "$mode" in
+        ap)
+            start_ap_mode
+            ;;
+        client)
+            start_wifi_client || log "Client mode failed (NET_MODE=client, no AP fallback)."
+            ;;
+        auto|*)
+            if ! start_wifi_client; then
+                log "Falling back to standalone AP mode..."
+                start_ap_mode
+            fi
+            ;;
+    esac
+}
+
+stop() {
+    killall hostapd dnsmasq wpa_supplicant udhcpc 2>/dev/null || true
+    ip link set wlan0 down 2>/dev/null || true
+}
+
+case "$1" in
+    start)
+        start
+        ;;
+    stop)
+        stop
+        ;;
+    restart)
+        stop
+        sleep 1
+        start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac

@@ -6,3 +6,5 @@ dl/
 pi_gateway/board/common/overlay/etc/wifi_defaults.conf
 __pycache__/
 *.py[cod]
+pi_cam/package/pi_cam_ctrl/src/target/
+
