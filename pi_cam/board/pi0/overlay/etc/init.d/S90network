@@ -107,7 +107,7 @@ EOF
     # Wait up to 15s for association
     wait_sec=0
     while [ "$wait_sec" -lt 15 ]; do
-        if wpa_cli -i wlan0 status 2>/dev/null | grep -q "wpa_state=COMPLETED"; then
+        if iw dev wlan0 link 2>/dev/null | grep -q "^Connected to"; then
             log "Wi-Fi associated! Requesting DHCP lease..."
             udhcpc -i wlan0 -s "$DHCP_SCRIPT" -t 8 -T 2 -b -p /var/run/udhcpc.wlan0.pid
             return 0

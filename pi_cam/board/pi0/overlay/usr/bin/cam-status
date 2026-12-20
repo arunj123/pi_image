@@ -24,9 +24,9 @@ echo "HW PWM     : $(ls /sys/class/pwm 2>/dev/null | tr '\n' ' ' || echo none)"
 
 echo ""
 echo "--- Services ---"
-pgrep -a mediamtx >/dev/null 2>&1 && echo "mediamtx   : RUNNING" || echo "mediamtx   : STOPPED"
-pgrep -a pi-cam-ctrl >/dev/null 2>&1 && echo "pi-cam-ctrl: RUNNING" || echo "pi-cam-ctrl: STOPPED"
-pgrep -a rpicam-vid >/dev/null 2>&1 && echo "rpicam-vid : RUNNING" || (pgrep -a libcamera-vid >/dev/null 2>&1 && echo "libcamera-vid: RUNNING" || echo "camera-vid : STOPPED")
+pidof mediamtx >/dev/null 2>&1 && echo "mediamtx   : RUNNING" || echo "mediamtx   : STOPPED"
+pidof pi-cam-ctrl >/dev/null 2>&1 && echo "pi-cam-ctrl: RUNNING" || echo "pi-cam-ctrl: STOPPED"
+pidof rpicam-vid >/dev/null 2>&1 && echo "rpicam-vid : RUNNING" || (pidof libcamera-vid >/dev/null 2>&1 && echo "libcamera-vid: RUNNING" || echo "camera-vid : STOPPED")
 
 if [ -n "$IP" ]; then
     echo ""
