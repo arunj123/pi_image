@@ -1,6 +1,7 @@
 # MediaMTX configuration for Pi Zero 2 W low-latency hardware H.264 streaming
 logLevel: warn
-logDestinations: [stdout]
+logDestinations: [stdout, file]
+logFile: /tmp/mediamtx.log
 
 # Disable unused protocols to minimize RAM usage on Pi Zero 2 W (512 MB)
 api: no
@@ -17,15 +18,15 @@ rtspTransports: [tcp, udp]
 # WebRTC (WHEP) — sub-250ms browser playback
 webrtc: yes
 webrtcAddress: :8889
-webrtcAllowOrigin: '*'
+webrtcAllowOrigins: ['*']
 webrtcLocalUDPAddress: :8189
 
 # LL-HLS fallback for iOS/Safari players
 hls: yes
 hlsAddress: :8888
-hlsAllowOrigin: '*'
+hlsAllowOrigins: ['*']
 hlsVariant: lowLatency
-hlsSegmentCount: 3
+hlsSegmentCount: 7
 hlsSegmentDuration: 1s
 hlsPartDuration: 200ms
 

@@ -54,7 +54,9 @@ CONFIG_USB_DWC2=y
 CONFIG_USB_GADGET=y
 CONFIG_USB_CONFIGFS=y
 
-# --- Low-Latency Wi-Fi Streaming & Crypto Offload ---
+# --- Low-Latency Wi-Fi Streaming, Deferred regulatory.db Load & Crypto Offload ---
+# Build cfg80211 as a module so it loads after SquashFS rootfs mount (prevents regulatory.db -2 error)
+CONFIG_CFG80211=m
 CONFIG_NET_SCH_FQ_CODEL=y
 CONFIG_NET_SCH_DEFAULT=y
 CONFIG_DEFAULT_FQ_CODEL=y

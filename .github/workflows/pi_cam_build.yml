@@ -66,25 +66,25 @@ jobs:
             python3 python3-yaml python3-ply python3-jinja2 \
             dosfstools mtools genimage ccache xz-utils
 
-      - name: Clone Buildroot 2025.11.x
+      - name: Clone Buildroot 2026.11.x
         run: |
-          git clone --depth 1 -b 2025.11.x https://github.com/buildroot/buildroot.git buildroot
+          git clone --depth 1 -b 2026.11.x https://github.com/buildroot/buildroot.git buildroot
 
       - name: Cache Buildroot Downloads (dl/)
         uses: actions/cache@v4
         with:
           path: dl
-          key: br-cam-dl-2025.11-${{ hashFiles('pi_cam/configs/raspberrypizero2w_cam_64_defconfig', 'pi_cam/package/mediamtx/mediamtx.hash') }}
+          key: br-cam-dl-2026.11-${{ hashFiles('pi_cam/configs/raspberrypizero2w_cam_64_defconfig', 'pi_cam/package/mediamtx/mediamtx.hash') }}
           restore-keys: |
-            br-cam-dl-2025.11-
+            br-cam-dl-2026.11-
 
       - name: Cache ccache (cortex-a53)
         uses: actions/cache@v4
         with:
           path: ~/.buildroot-ccache
-          key: br-cam-ccache-a53-${{ github.sha }}
+          key: br-cam-ccache-2026.11-a53-${{ github.sha }}
           restore-keys: |
-            br-cam-ccache-a53-
+            br-cam-ccache-2026.11-a53-
 
       - name: Configure & Build pi0-cam
         env:
@@ -105,10 +105,26 @@ jobs:
             BR2_DL_DIR="$PWD/dl" \
             olddefconfig
 
+          # Guard against olddefconfig silently dropping critical packages
+          for sym in BR2_PACKAGE_LIBCAMERA BR2_PACKAGE_LIBCAMERA_APPS BR2_PACKAGE_MEDIAMTX BR2_PACKAGE_PI_CAM_CTRL; do
+            if ! grep -q "^${sym}=y$" output/pi0-cam/.config; then
+              echo "ERROR: ${sym} was dropped during olddefconfig!" >&2
+              exit 1
+            fi
+          done
+
           make -C buildroot \
             BR2_EXTERNAL="$PWD/pi_cam" \
             O="$PWD/output/pi0-cam" \
             BR2_DL_DIR="$PWD/dl"
+
+          # Verify camera capture binaries were installed into target rootfs
+          for bin in rpicam-vid rpicam-hello mediamtx pi-cam-ctrl; do
+            if [ ! -x "output/pi0-cam/target/usr/bin/${bin}" ]; then
+              echo "ERROR: /usr/bin/${bin} is missing from target rootfs!" >&2
+              exit 1
+            fi
+          done
 
       - name: Package & Checksum SD Card Image
         run: |

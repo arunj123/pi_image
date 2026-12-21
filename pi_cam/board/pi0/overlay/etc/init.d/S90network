@@ -9,6 +9,7 @@ DHCP_SCRIPT="/usr/share/udhcpc/default.script"
 
 log() {
     echo "[CAM-NET] $1"
+    echo "[CAM-NET] $1" >> /tmp/boot.log 2>/dev/null || true
 }
 
 apply_sysctls() {
@@ -43,9 +44,9 @@ load_data_partition() {
         fi
 
         fsck.vfat -a -w /dev/mmcblk0p3 >/dev/null 2>&1 || true
-        if mount -o rw /dev/mmcblk0p3 "$DATA_DIR"; then
+        if mount -o rw,quiet /dev/mmcblk0p3 "$DATA_DIR"; then
             mkdir -p "$DATA_DIR/seedrng" 2>/dev/null || true
-            seedrng || true
+            seedrng -d "$DATA_DIR/seedrng" || true
 
             if [ ! -f "$CAM_CONF" ] && [ -f "$DEFAULT_CAM_CONF" ]; then
                 cp "$DEFAULT_CAM_CONF" "$CAM_CONF"
@@ -77,6 +78,16 @@ wait_for_wlan0() {
     [ -d /sys/class/net/wlan0 ]
 }
 
+wifi_handshake_complete() {
+    wpa_status=$(wpa_cli -i wlan0 status 2>/dev/null)
+    if [ -n "$wpa_status" ]; then
+        echo "$wpa_status" | grep -q "^wpa_state=COMPLETED$"
+        return $?
+    fi
+    # Fallback when a custom wifi.conf omits ctrl_interface=
+    iw dev wlan0 link 2>/dev/null | grep -q "^Connected to"
+}
+
 start_wifi_client() {
     wpa_cfg="/tmp/wpa_supplicant.conf"
     if [ -f /tmp/wifi.conf ]; then
@@ -98,26 +109,45 @@ EOF
     fi
 
     log "Starting Wi-Fi client on wlan0..."
+    killall wpa_supplicant udhcpc 2>/dev/null || true
+    ip addr flush dev wlan0 2>/dev/null || true
     ip link set wlan0 up
     iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
     iw dev wlan0 set power_save off 2>/dev/null || true
     enable_rps wlan0
 
     wpa_supplicant -B -i wlan0 -c "$wpa_cfg" -D nl80211
-    # Wait up to 15s for association
+    # Wait up to 20s for association + 4-way handshake completion
     wait_sec=0
-    while [ "$wait_sec" -lt 15 ]; do
-        if iw dev wlan0 link 2>/dev/null | grep -q "^Connected to"; then
-            log "Wi-Fi associated! Requesting DHCP lease..."
-            udhcpc -i wlan0 -s "$DHCP_SCRIPT" -t 8 -T 2 -b -p /var/run/udhcpc.wlan0.pid
-            return 0
+    associated=0
+    while [ "$wait_sec" -lt 20 ]; do
+        if wifi_handshake_complete; then
+            associated=1
+            break
         fi
         sleep 1
         wait_sec=$((wait_sec + 1))
     done
 
-    log "Wi-Fi client connection timed out."
-    killall wpa_supplicant 2>/dev/null || true
+    if [ "$associated" -ne 1 ]; then
+        log "Wi-Fi client association timed out."
+        killall wpa_supplicant 2>/dev/null || true
+        return 1
+    fi
+
+    log "Wi-Fi connected! Requesting DHCP lease synchronously..."
+    if udhcpc -i wlan0 -s "$DHCP_SCRIPT" -t 8 -T 2 -n -q >/dev/null 2>&1; then
+        wlan_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | head -n1)
+        if [ -n "$wlan_ip" ]; then
+            log "Wi-Fi client ready on wlan0 (${wlan_ip}). Starting background lease renewal."
+            udhcpc -i wlan0 -s "$DHCP_SCRIPT" -b -p /var/run/udhcpc.wlan0.pid >/dev/null 2>&1
+            return 0
+        fi
+    fi
+
+    log "DHCP failed on wlan0 (no IPv4 lease obtained); tearing down client mode."
+    killall udhcpc wpa_supplicant 2>/dev/null || true
+    ip addr flush dev wlan0 2>/dev/null || true
     return 1
 }
 

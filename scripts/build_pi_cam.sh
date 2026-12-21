@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILDROOT_DIR="${REPO_ROOT}/buildroot"
 EXTERNAL_TREE="${REPO_ROOT}/pi_cam"
 BR_DL_DIR="${REPO_ROOT}/dl"
-BR_BRANCH="2025.11.x"
+BR_BRANCH="2026.11.x"
 DEFCONFIG="raspberrypizero2w_cam_64_defconfig"
 OUTPUT_DIR="${REPO_ROOT}/output/pi0-cam"
 

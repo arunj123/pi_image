@@ -31,9 +31,12 @@ if [ -d "$FIRMWARE_DIR" ]; then
     fi
 fi
 
-# 3. Ensure /etc/resolv.conf points to /tmp/resolv.conf on read-only SquashFS rootfs
+# 3. Ensure /etc/resolv.conf and /var/lib/seedrng point to /tmp on read-only SquashFS rootfs
 rm -f "${TARGET_DIR}/etc/resolv.conf"
 ln -sf /tmp/resolv.conf "${TARGET_DIR}/etc/resolv.conf"
+mkdir -p "${TARGET_DIR}/var/lib"
+rm -rf "${TARGET_DIR}/var/lib/seedrng"
+ln -sf /tmp/seedrng "${TARGET_DIR}/var/lib/seedrng"
 
 # 4. Ensure executable permissions on init scripts and CLI utilities
 for f in "${TARGET_DIR}"/etc/init.d/S*; do

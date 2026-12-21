@@ -10,12 +10,13 @@ DATA_PART="/dev/mmcblk0p3"
 
 log_msg() {
     echo "[USB-GADGET] $1" > /dev/console 2>/dev/null || echo "[USB-GADGET] $1"
+    echo "[USB-GADGET] $1" >> /tmp/boot.log 2>/dev/null || true
 }
 
 mount_data_local() {
     mkdir -p /mnt/data
     if ! mountpoint -q /mnt/data && [ -b "$DATA_PART" ]; then
-        mount "$DATA_PART" /mnt/data 2>/dev/null || true
+        mount -o rw,quiet "$DATA_PART" /mnt/data 2>/dev/null || true
     fi
 }
 
@@ -46,6 +47,10 @@ start_gadget() {
     echo "$PID" > idProduct
     echo 0x0100 > bcdDevice
     echo 0x0200 > bcdUSB
+    # Strict USB Composite IAD compliance for CDC ACM + Mass Storage on Windows
+    echo 0xef > bDeviceClass
+    echo 0x02 > bDeviceSubClass
+    echo 0x01 > bDeviceProtocol
 
     mkdir -p strings/0x409
     echo "$SERIAL" > strings/0x409/serialnumber
@@ -67,16 +72,26 @@ start_gadget() {
     ln -sf functions/mass_storage.usb0 configs/c.1/
 
     echo "$UDC_NAME" > UDC
-    sleep 2
 
-    UDC_STATE=$(cat "/sys/class/udc/${UDC_NAME}/state" 2>/dev/null)
+    # Poll up to 4s for host enumeration to reach 'configured'
+    UDC_STATE=""
+    wait_i=0
+    while [ "$wait_i" -lt 4 ]; do
+        sleep 1
+        UDC_STATE=$(cat "/sys/class/udc/${UDC_NAME}/state" 2>/dev/null)
+        [ "$UDC_STATE" = "configured" ] && break
+        wait_i=$((wait_i + 1))
+    done
+
     if [ "$UDC_STATE" = "configured" ]; then
-        log_msg "PC Host detected. Exposing $DATA_PART via USB Mass Storage."
+        log_msg "PC Host detected (state=configured). Exposing $DATA_PART via USB Mass Storage."
         umount /mnt/data 2>/dev/null || true
         if [ -b "$DATA_PART" ]; then
             echo "$DATA_PART" > functions/mass_storage.usb0/lun.0/file
         fi
     else
+        log_msg "No PC host configured (state=${UDC_STATE:-unknown}). Mounting $DATA_PART locally."
+        echo "" > functions/mass_storage.usb0/lun.0/file 2>/dev/null || true
         mount_data_local
     fi
 }
