@@ -69,23 +69,42 @@ load_data_partition() {
     fi
 }
 
-wait_for_wlan0() {
+WLAN_IFACE="wlan0"
+
+detect_wlan_iface() {
+    if [ -d /sys/class/net/wlan0 ]; then
+        WLAN_IFACE="wlan0"
+        return 0
+    fi
+    for w in /sys/class/net/*/wireless; do
+        if [ -d "$w" ]; then
+            WLAN_IFACE=$(basename "$(dirname "$w")")
+            return 0
+        fi
+    done
+    return 1
+}
+
+wait_for_wlan() {
     i=0
-    while [ ! -d /sys/class/net/wlan0 ] && [ "$i" -lt 20 ]; do
+    while [ "$i" -lt 20 ]; do
+        if detect_wlan_iface; then
+            return 0
+        fi
         sleep 1
         i=$((i + 1))
     done
-    [ -d /sys/class/net/wlan0 ]
+    detect_wlan_iface
 }
 
 wifi_handshake_complete() {
-    wpa_status=$(wpa_cli -i wlan0 status 2>/dev/null)
+    wpa_status=$(wpa_cli -i "$WLAN_IFACE" status 2>/dev/null)
     if [ -n "$wpa_status" ]; then
         echo "$wpa_status" | grep -q "^wpa_state=COMPLETED$"
         return $?
     fi
     # Fallback when a custom wifi.conf omits ctrl_interface=
-    iw dev wlan0 link 2>/dev/null | grep -q "^Connected to"
+    iw dev "$WLAN_IFACE" link 2>/dev/null | grep -q "^Connected to"
 }
 
 start_wifi_client() {
@@ -108,15 +127,15 @@ EOF
         return 1
     fi
 
-    log "Starting Wi-Fi client on wlan0..."
+    log "Starting Wi-Fi client on ${WLAN_IFACE}..."
     killall wpa_supplicant udhcpc 2>/dev/null || true
-    ip addr flush dev wlan0 2>/dev/null || true
-    ip link set wlan0 up
+    ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
+    ip link set "$WLAN_IFACE" up
     iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
-    iw dev wlan0 set power_save off 2>/dev/null || true
-    enable_rps wlan0
+    iw dev "$WLAN_IFACE" set power_save off 2>/dev/null || true
+    enable_rps "$WLAN_IFACE"
 
-    wpa_supplicant -B -i wlan0 -c "$wpa_cfg" -D nl80211
+    wpa_supplicant -B -i "$WLAN_IFACE" -c "$wpa_cfg" -D nl80211
     # Wait up to 20s for association + 4-way handshake completion
     wait_sec=0
     associated=0
@@ -136,18 +155,18 @@ EOF
     fi
 
     log "Wi-Fi connected! Requesting DHCP lease synchronously..."
-    if udhcpc -i wlan0 -s "$DHCP_SCRIPT" -t 8 -T 2 -n -q >/dev/null 2>&1; then
-        wlan_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | head -n1)
+    if udhcpc -i "$WLAN_IFACE" -s "$DHCP_SCRIPT" -t 8 -T 2 -n -q >/dev/null 2>&1; then
+        wlan_ip=$(ip -4 addr show "$WLAN_IFACE" 2>/dev/null | awk '/inet / {print $2}' | head -n1)
         if [ -n "$wlan_ip" ]; then
-            log "Wi-Fi client ready on wlan0 (${wlan_ip}). Starting background lease renewal."
-            udhcpc -i wlan0 -s "$DHCP_SCRIPT" -b -p /var/run/udhcpc.wlan0.pid >/dev/null 2>&1
+            log "Wi-Fi client ready on ${WLAN_IFACE} (${wlan_ip}). Starting background lease renewal."
+            udhcpc -i "$WLAN_IFACE" -s "$DHCP_SCRIPT" -b -p "/var/run/udhcpc.${WLAN_IFACE}.pid" >/dev/null 2>&1
             return 0
         fi
     fi
 
-    log "DHCP failed on wlan0 (no IPv4 lease obtained); tearing down client mode."
+    log "DHCP failed on ${WLAN_IFACE} (no IPv4 lease obtained); tearing down client mode."
     killall udhcpc wpa_supplicant 2>/dev/null || true
-    ip addr flush dev wlan0 2>/dev/null || true
+    ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
     return 1
 }
 
@@ -159,18 +178,18 @@ start_ap_mode() {
     ap_start="${AP_DHCP_START:-192.168.60.10}"
     ap_end="${AP_DHCP_END:-192.168.60.50}"
 
-    log "Starting standalone Wi-Fi AP (${ap_ssid} @ ${ap_ip})..."
+    log "Starting standalone Wi-Fi AP (${ap_ssid} @ ${ap_ip} on ${WLAN_IFACE})..."
     killall wpa_supplicant udhcpc hostapd dnsmasq 2>/dev/null || true
 
-    ip addr flush dev wlan0 2>/dev/null || true
-    ip link set wlan0 up
+    ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
+    ip link set "$WLAN_IFACE" up
     iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
-    iw dev wlan0 set power_save off 2>/dev/null || true
-    enable_rps wlan0
-    ip addr add "${ap_ip}/24" dev wlan0
+    iw dev "$WLAN_IFACE" set power_save off 2>/dev/null || true
+    enable_rps "$WLAN_IFACE"
+    ip addr add "${ap_ip}/24" dev "$WLAN_IFACE"
 
     cat > /tmp/hostapd.conf <<EOF
-interface=wlan0
+interface=${WLAN_IFACE}
 driver=nl80211
 ssid=${ap_ssid}
 country_code=${WIFI_COUNTRY:-DE}
@@ -186,7 +205,7 @@ rsn_pairwise=CCMP
 EOF
 
     cat > /tmp/dnsmasq.conf <<EOF
-interface=wlan0
+interface=${WLAN_IFACE}
 bind-interfaces
 dhcp-range=${ap_start},${ap_end},255.255.255.0,12h
 dhcp-option=3,${ap_ip}
@@ -208,8 +227,8 @@ start() {
     # shellcheck disable=SC1091
     [ -f /tmp/cam.conf ] && . /tmp/cam.conf
 
-    if ! wait_for_wlan0; then
-        log "ERROR: wlan0 interface not found!"
+    if ! wait_for_wlan; then
+        log "ERROR: no wireless interface found!"
         return 0
     fi
 
@@ -231,8 +250,9 @@ start() {
 }
 
 stop() {
+    detect_wlan_iface 2>/dev/null || true
     killall hostapd dnsmasq wpa_supplicant udhcpc 2>/dev/null || true
-    ip link set wlan0 down 2>/dev/null || true
+    ip link set "$WLAN_IFACE" down 2>/dev/null || true
 }
 
 case "$1" in

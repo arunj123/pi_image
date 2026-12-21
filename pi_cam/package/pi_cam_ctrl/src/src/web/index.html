@@ -134,7 +134,10 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-let ws = null, pc = null, currentMode = null, camCfg = { mode: 'webrtc', hflip: false, vflip: false, webrtc_port: 8889, rtsp_port: 8554, rtsp_path: 'cam' };
+let ws = null, pc = null, currentMode = null;
+let rtcRetryTimer = null, rtcAbort = null, mjpegRetryTimer = null, playerSeq = 0;
+let camCfgSynced = false;
+let camCfg = { mode: 'webrtc', hflip: false, vflip: false, webrtc_port: 8889, rtsp_port: 8554, rtsp_path: 'cam', last_error: null, frames: 0, running: false };
 let draggingSlider = false;
 
 function wsSend(obj) {
@@ -149,6 +152,10 @@ function connectWs() {
   ws.onmessage = (ev) => {
     try { updateUI(JSON.parse(ev.data)); } catch (_) {}
   };
+}
+
+function modeLabel(mode) {
+  return mode === 'mjpeg' ? 'Mode B' : 'Mode A';
 }
 
 function updateUI(data) {
@@ -177,53 +184,115 @@ function updateUI(data) {
     $('modeMjpeg').classList.toggle('active', camCfg.mode === 'mjpeg');
     $('btnHflip').textContent = `H-Flip: ${camCfg.hflip ? 'On' : 'Off'}`;
     $('btnVflip').textContent = `V-Flip: ${camCfg.vflip ? 'On' : 'Off'}`;
+    if (!camCfgSynced) {
+      camCfgSynced = true;
+      const resVal = `${camCfg.width}x${camCfg.height}`;
+      if ([...$('selRes').options].some((o) => o.value === resVal)) $('selRes').value = resVal;
+      const fpsVal = String(camCfg.fps);
+      if ([...$('selFps').options].some((o) => o.value === fpsVal)) $('selFps').value = fpsVal;
+    }
     if (currentMode !== camCfg.mode) {
       currentMode = camCfg.mode;
       startPlayer(currentMode);
+    } else if (camCfg.last_error && !camCfg.running) {
+      $('streamBadge').textContent = `${modeLabel(currentMode)} · ${camCfg.last_error}`;
     }
   }
 }
 
 function stopWebRtc() {
+  if (rtcRetryTimer) { clearTimeout(rtcRetryTimer); rtcRetryTimer = null; }
+  if (rtcAbort) { try { rtcAbort.abort(); } catch (_) {} rtcAbort = null; }
   if (pc) { try { pc.close(); } catch (_) {} pc = null; }
   $('rtcVideo').srcObject = null;
 }
 
+function stopMjpeg() {
+  if (mjpegRetryTimer) { clearTimeout(mjpegRetryTimer); mjpegRetryTimer = null; }
+  const img = $('mjpegImg');
+  img.onload = null;
+  img.onerror = null;
+  img.src = '';
+}
+
 async function startPlayer(mode) {
+  const seq = ++playerSeq;
   stopWebRtc();
-  $('mjpegImg').src = '';
+  stopMjpeg();
+
   if (mode === 'mjpeg') {
     $('rtcVideo').style.display = 'none';
-    $('mjpegImg').style.display = 'block';
-    $('mjpegImg').src = `/stream.mjpeg?t=${Date.now()}`;
-    $('streamBadge').textContent = 'Mode B · Rust HW MJPEG';
+    const img = $('mjpegImg');
+    img.style.display = 'block';
+    $('streamBadge').textContent = camCfg.last_error
+      ? `Mode B · ${camCfg.last_error}`
+      : 'Mode B · Connecting Rust MJPEG...';
+    img.onload = () => {
+      if (seq !== playerSeq || currentMode !== 'mjpeg') return;
+      $('streamBadge').textContent = 'Mode B · Rust HW MJPEG Live';
+    };
+    img.onerror = () => {
+      if (seq !== playerSeq || currentMode !== 'mjpeg') return;
+      $('streamBadge').textContent = camCfg.last_error
+        ? `Mode B · ${camCfg.last_error}`
+        : 'Mode B · MJPEG stream unavailable (retrying...)';
+      mjpegRetryTimer = setTimeout(() => {
+        if (seq === playerSeq && currentMode === 'mjpeg') startPlayer('mjpeg');
+      }, 3000);
+    };
+    img.src = `/stream.mjpeg?t=${Date.now()}`;
     return;
   }
+
   $('mjpegImg').style.display = 'none';
   $('rtcVideo').style.display = 'block';
-  $('streamBadge').textContent = 'Mode A · Connecting WebRTC...';
+  $('streamBadge').textContent = camCfg.last_error
+    ? `Mode A · ${camCfg.last_error}`
+    : 'Mode A · Connecting WebRTC...';
+
+  const abortCtrl = new AbortController();
+  rtcAbort = abortCtrl;
   try {
-    pc = new RTCPeerConnection({ iceServers: [] });
-    pc.addTransceiver('video', { direction: 'recvonly' });
-    pc.ontrack = (ev) => {
+    const peer = new RTCPeerConnection({ iceServers: [] });
+    pc = peer;
+    peer.addTransceiver('video', { direction: 'recvonly' });
+    peer.ontrack = (ev) => {
+      if (seq !== playerSeq || currentMode !== 'webrtc') return;
       $('rtcVideo').srcObject = ev.streams[0];
       $('streamBadge').textContent = 'Mode A · WebRTC H.264 Live';
     };
-    pc.onconnectionstatechange = () => {
-      if (pc && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected')) {
-        if (currentMode === 'webrtc') setTimeout(() => startPlayer('webrtc'), 2000);
+    peer.onconnectionstatechange = () => {
+      if (seq !== playerSeq || currentMode !== 'webrtc') return;
+      if (peer.connectionState === 'failed' || peer.connectionState === 'disconnected') {
+        rtcRetryTimer = setTimeout(() => {
+          if (seq === playerSeq && currentMode === 'webrtc') startPlayer('webrtc');
+        }, 2000);
       }
     };
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+    const offer = await peer.createOffer();
+    if (seq !== playerSeq || currentMode !== 'webrtc') return;
+    await peer.setLocalDescription(offer);
+    if (seq !== playerSeq || currentMode !== 'webrtc') return;
     const whep = `http://${location.hostname}:${camCfg.webrtc_port}/${camCfg.rtsp_path}/whep`;
-    const res = await fetch(whep, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: offer.sdp });
+    const res = await fetch(whep, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/sdp' },
+      body: offer.sdp,
+      signal: abortCtrl.signal,
+    });
+    if (seq !== playerSeq || currentMode !== 'webrtc') return;
     if (!res.ok) throw new Error(`WHEP HTTP ${res.status}`);
     const answerSdp = await res.text();
-    await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+    if (seq !== playerSeq || currentMode !== 'webrtc') return;
+    await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
   } catch (err) {
-    $('streamBadge').textContent = `WebRTC retrying (${err.message})`;
-    if (currentMode === 'webrtc') setTimeout(() => startPlayer('webrtc'), 2500);
+    if (seq !== playerSeq || currentMode !== 'webrtc') return;
+    $('streamBadge').textContent = camCfg.last_error
+      ? `Mode A · ${camCfg.last_error}`
+      : `Mode A · WebRTC retrying (${err.message})`;
+    rtcRetryTimer = setTimeout(() => {
+      if (seq === playerSeq && currentMode === 'webrtc') startPlayer('webrtc');
+    }, 2500);
   }
 }
 

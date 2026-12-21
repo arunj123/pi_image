@@ -9,6 +9,7 @@ metrics: no
 pprof: no
 rtmp: no
 srt: no
+moq: no
 
 # RTSP (local publisher from pi-cam-ctrl + LAN clients like VLC / Home Assistant / Frigate)
 rtsp: yes

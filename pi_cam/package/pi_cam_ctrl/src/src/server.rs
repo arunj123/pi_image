@@ -150,15 +150,14 @@ fn handle_connection(mut stream: TcpStream, state: AppState) -> io::Result<()> {
         }
         ("GET", "/stream.mjpeg") => handle_mjpeg_stream(stream, state),
         ("GET", "/snapshot.jpg") => {
-            if let Some(frame) = state.camera.mjpeg_hub.latest() {
+            if let Some((_, frame)) = state.camera.mjpeg_hub.latest() {
                 write_response(&mut stream, "200 OK", "image/jpeg", &frame)
             } else {
-                write_response(
-                    &mut stream,
-                    "503 Service Unavailable",
-                    "text/plain",
-                    b"Snapshot available in MJPEG mode once camera starts",
-                )
+                let msg = state
+                    .camera
+                    .last_error()
+                    .unwrap_or_else(|| "Snapshot available in MJPEG mode once camera starts".to_string());
+                write_response(&mut stream, "503 Service Unavailable", "text/plain", msg.as_bytes())
             }
         }
         _ => write_response(&mut stream, "404 Not Found", "text/plain", b"Not Found"),
@@ -166,6 +165,52 @@ fn handle_connection(mut stream: TcpStream, state: AppState) -> io::Result<()> {
 }
 
 fn handle_mjpeg_stream(mut stream: TcpStream, state: AppState) -> io::Result<()> {
+    // Wait briefly for the first JPEG frame before committing to HTTP 200 OK.
+    // If no camera is attached or rpicam-vid reports an error, fail fast with 503.
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let initial = loop {
+        if let Some(item) = state.camera.mjpeg_hub.latest() {
+            break Some(item);
+        }
+        if state.camera.config().mode != StreamMode::Mjpeg {
+            return write_response(
+                &mut stream,
+                "503 Service Unavailable",
+                "text/plain",
+                b"Camera is not in MJPEG mode",
+            );
+        }
+        if !state.camera.is_running() {
+            if let Some(err) = state.camera.last_error() {
+                return write_response(
+                    &mut stream,
+                    "503 Service Unavailable",
+                    "text/plain",
+                    err.as_bytes(),
+                );
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            break None;
+        }
+        if let Some(item) = state.camera.mjpeg_hub.wait_next(0, Duration::from_millis(200)) {
+            break Some(item);
+        }
+    };
+
+    let Some((mut seq, first_frame)) = initial else {
+        let msg = state
+            .camera
+            .last_error()
+            .unwrap_or_else(|| "No MJPEG frames available from camera".to_string());
+        return write_response(
+            &mut stream,
+            "503 Service Unavailable",
+            "text/plain",
+            msg.as_bytes(),
+        );
+    };
+
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let header = "HTTP/1.1 200 OK\r\n\
                   Content-Type: multipart/x-mixed-replace; boundary=frame\r\n\
@@ -174,22 +219,33 @@ fn handle_mjpeg_stream(mut stream: TcpStream, state: AppState) -> io::Result<()>
                   \r\n";
     stream.write_all(header.as_bytes())?;
 
-    let mut seq = 0u64;
+    let write_frame = |s: &mut TcpStream, frame: &[u8]| -> io::Result<()> {
+        let part_hdr = format!(
+            "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+            frame.len()
+        );
+        s.write_all(part_hdr.as_bytes())?;
+        s.write_all(frame)?;
+        s.write_all(b"\r\n")?;
+        s.flush()
+    };
+
+    write_frame(&mut stream, &first_frame)?;
+
     loop {
+        if state.camera.config().mode != StreamMode::Mjpeg {
+            break;
+        }
         if let Some((next_seq, frame)) =
             state.camera.mjpeg_hub.wait_next(seq, Duration::from_secs(2))
         {
             seq = next_seq;
-            let part_hdr = format!(
-                "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                frame.len()
-            );
-            stream.write_all(part_hdr.as_bytes())?;
-            stream.write_all(&frame)?;
-            stream.write_all(b"\r\n")?;
-            stream.flush()?;
+            write_frame(&mut stream, &frame)?;
+        } else if !state.camera.is_running() && state.camera.last_error().is_some() {
+            break;
         }
     }
+    Ok(())
 }
 
 fn handle_websocket(
@@ -327,10 +383,14 @@ fn build_status_json(state: &AppState) -> String {
     let (pan_min, pan_max, tilt_min, tilt_max) = state.servo.bounds();
     let c = state.camera.config();
     let t = read_telemetry();
+    let last_error_json = match state.camera.last_error() {
+        Some(err) => format!("\"{}\"", escape_json(&err)),
+        None => "null".to_string(),
+    };
 
     format!(
         "{{\"servo\":{{\"pan\":{:.1},\"tilt\":{:.1},\"target_pan\":{:.1},\"target_tilt\":{:.1},\"moving\":{},\"engaged\":{},\"hardware_pwm\":{},\"pan_min\":{:.0},\"pan_max\":{:.0},\"tilt_min\":{:.0},\"tilt_max\":{:.0}}},\
-        \"camera\":{{\"mode\":\"{}\",\"width\":{},\"height\":{},\"fps\":{},\"bitrate\":{},\"quality\":{},\"rotation\":{},\"hflip\":{},\"vflip\":{},\"running\":{},\"frames\":{},\"webrtc_port\":{},\"rtsp_port\":{},\"hls_port\":{},\"rtsp_path\":\"{}\"}},\
+        \"camera\":{{\"mode\":\"{}\",\"width\":{},\"height\":{},\"fps\":{},\"bitrate\":{},\"quality\":{},\"rotation\":{},\"hflip\":{},\"vflip\":{},\"running\":{},\"frames\":{},\"last_error\":{},\"webrtc_port\":{},\"rtsp_port\":{},\"hls_port\":{},\"rtsp_path\":\"{}\"}},\
         \"telemetry\":{{\"temp_c\":{:.1},\"mem_used_mb\":{},\"mem_total_mb\":{},\"uptime_s\":{},\"wifi_rssi_dbm\":{}}}}}",
         s.pan_deg,
         s.tilt_deg,
@@ -354,6 +414,7 @@ fn build_status_json(state: &AppState) -> String {
         c.vflip,
         state.camera.is_running(),
         state.camera.frame_count(),
+        last_error_json,
         state.cfg.webrtc_port,
         state.cfg.rtsp_port,
         state.cfg.hls_port,
@@ -385,7 +446,11 @@ fn build_presets_json(store: &PresetStore) -> String {
 }
 
 fn escape_json(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t")
 }
 
 fn write_response(

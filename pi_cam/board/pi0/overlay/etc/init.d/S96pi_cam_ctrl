@@ -2,13 +2,14 @@
 
 DAEMON="/usr/bin/pi-cam-ctrl"
 PIDFILE="/var/run/pi_cam_ctrl.pid"
+LOGFILE="/tmp/pi-cam-ctrl.log"
 
 case "$1" in
     start)
         [ -x "$DAEMON" ] || exit 0
-        echo "[PI-CAM] Starting Rust pi-cam-ctrl daemon..."
-        # Give eudev a brief moment to settle camera & PWM device nodes
-        start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- --config /tmp/cam.conf
+        echo "[PI-CAM] Starting Rust pi-cam-ctrl daemon (log: ${LOGFILE})..."
+        # Give eudev a brief moment to settle camera & PWM device nodes; use exec so PIDFILE tracks pi-cam-ctrl directly
+        start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c "exec \"$DAEMON\" --config /tmp/cam.conf >>\"$LOGFILE\" 2>&1"
         ;;
     stop)
         echo "[PI-CAM] Stopping pi-cam-ctrl daemon..."
