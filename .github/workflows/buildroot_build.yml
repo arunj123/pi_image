@@ -209,7 +209,25 @@ jobs:
           echo "BR2_JLEVEL=$(nproc)" >> "$OUTPUT_DIR/.config"
 
           make -j"$(nproc)" -C "$OUTPUT_DIR" olddefconfig
+
+          # Guard against olddefconfig silently dropping critical packages
+          for sym in BR2_PACKAGE_HOSTAPD BR2_PACKAGE_DNSMASQ BR2_PACKAGE_WPA_SUPPLICANT BR2_PACKAGE_WPA_SUPPLICANT_CLI BR2_PACKAGE_IPTABLES BR2_PACKAGE_BLE_DAEMON; do
+            if ! grep -q "^${sym}=y$" "$OUTPUT_DIR/.config"; then
+              echo "ERROR: ${sym} was dropped during olddefconfig!" >&2
+              exit 1
+            fi
+          done
+
           make -j"$(nproc)" -C "$OUTPUT_DIR"
+
+          # Verify critical networking & BLE binaries were installed into target rootfs
+          for bin in hostapd dnsmasq wpa_supplicant wpa_cli iptables ble_daemon; do
+            if [ ! -x "$OUTPUT_DIR/target/usr/bin/${bin}" ] && [ ! -x "$OUTPUT_DIR/target/usr/sbin/${bin}" ]; then
+              echo "ERROR: ${bin} is missing from target rootfs!" >&2
+              exit 1
+            fi
+          done
+
           ccache -s
 
       - name: Prepare SD Image & Checksum
