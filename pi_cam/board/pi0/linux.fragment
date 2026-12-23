@@ -1,0 +1,9 @@
+# Raspberry Pi Zero 2 W (BCM2710A1 / Cortex-A53) Hardware Fragment
+# Enables USB OTG + ConfigFS Gadget (Serial + DATA Mass Storage); strips Pi 4 PCIe/Genet/xHCI.
+
+# CONFIG_PCI is not set
+# CONFIG_BCMGENET is not set
+# CONFIG_USB_XHCI_HCD is not set
+CONFIG_USB_DWC2=y
+CONFIG_USB_GADGET=y
+CONFIG_USB_CONFIGFS=y

@@ -172,6 +172,26 @@ impl CameraManager {
             if cfg.vflip {
                 cmd.arg("--vflip");
             }
+            if let Some(tuning_path) = resolve_tuning_file(&cfg.tuning) {
+                eprintln!("[CAM] Using tuning file: {}", tuning_path);
+                cmd.args(["--tuning-file", &tuning_path]);
+            }
+            if cfg.night_mode {
+                cmd.args(["--saturation", "0.0"]);
+            }
+            let effective_awb = if !cfg.awb.is_empty() {
+                Some(cfg.awb.as_str())
+            } else if cfg.night_mode {
+                Some("greyworld")
+            } else {
+                None
+            };
+            if let Some(awb) = effective_awb {
+                cmd.args(["--awb", awb]);
+            }
+            if cfg.ev.abs() > 0.01 {
+                cmd.args(["--ev", &format!("{:.2}", cfg.ev)]);
+            }
 
             match cfg.mode {
                 StreamMode::WebRtc => {
@@ -367,6 +387,83 @@ fn find_camera_binary() -> Option<&'static str> {
     None
 }
 
+fn find_hello_binary() -> Option<&'static str> {
+    for candidate in [
+        "/usr/bin/rpicam-hello",
+        "/usr/bin/libcamera-hello",
+        "/usr/local/bin/rpicam-hello",
+        "/usr/local/bin/libcamera-hello",
+    ] {
+        if Path::new(candidate).exists() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Parses the first sensor model name (e.g. `ov5647`, `imx219`, `imx708`) from
+/// `rpicam-hello --list-cameras` output such as:
+/// `0 : ov5647 [2592x1944 10-bit GBRG] (/base/soc/i2c0mux/i2c@1/ov5647@36)`
+pub fn parse_sensor_from_list_cameras(output: &str) -> Option<String> {
+    for line in output.lines() {
+        let trimmed = line.trim();
+        let Some((idx_part, rest)) = trimmed.split_once(':') else {
+            continue;
+        };
+        if !idx_part.trim().chars().all(|c| c.is_ascii_digit()) || idx_part.trim().is_empty() {
+            continue;
+        }
+        let sensor = rest.trim().split_whitespace().next().unwrap_or("");
+        if !sensor.is_empty()
+            && sensor
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Some(sensor.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+fn detect_camera_sensor() -> Option<String> {
+    let bin = find_hello_binary()?;
+    let out = Command::new(bin).arg("--list-cameras").output().ok()?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if let Some(s) = parse_sensor_from_list_cameras(&stdout) {
+        return Some(s);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    parse_sensor_from_list_cameras(&stderr)
+}
+
+/// Resolves `CAM_TUNING` to a concrete libcamera JSON tuning file path if applicable.
+/// - `""` / `"default"` / `"auto"` -> `None` (libcamera default)
+/// - `"auto_noir"` / `"noir"` -> auto-detects CSI sensor and selects `<sensor>_noir.json`
+/// - explicit file path -> used if the file exists
+pub fn resolve_tuning_file(tuning: &str) -> Option<String> {
+    let t = tuning.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("default") || t.eq_ignore_ascii_case("auto") {
+        return None;
+    }
+    if t.eq_ignore_ascii_case("auto_noir") || t.eq_ignore_ascii_case("noir") {
+        let sensor = detect_camera_sensor()?;
+        for dir in [
+            "/usr/share/libcamera/ipa/rpi/vc4",
+            "/usr/share/libcamera/ipa/rpi/pisp",
+        ] {
+            let candidate = format!("{}/{}_noir.json", dir, sensor);
+            if Path::new(&candidate).is_file() {
+                return Some(candidate);
+            }
+        }
+        return None;
+    }
+    if Path::new(t).is_file() {
+        return Some(t.to_string());
+    }
+    None
+}
+
 /// Extracts complete JPEG frames (SOI 0xFFD8 .. EOI 0xFFD9) from `rpicam-vid --codec mjpeg`
 /// and publishes each frame into `MjpegHub` for zero-copy multi-client fanout.
 pub fn stream_mjpeg_to_hub<R: Read>(
@@ -445,5 +542,27 @@ mod tests {
         assert!(hub.latest().is_some());
         hub.clear();
         assert!(hub.latest().is_none());
+    }
+
+    #[test]
+    fn parses_sensor_name_from_list_cameras_output() {
+        let sample = "\
+Available cameras
+-----------------
+0 : ov5647 [2592x1944 10-bit GBRG] (/base/soc/i2c0mux/i2c@1/ov5647@36)
+    Modes: 'SGBRG10_CSI2P' : 640x480 [58.92 fps]
+";
+        assert_eq!(
+            parse_sensor_from_list_cameras(sample).as_deref(),
+            Some("ov5647")
+        );
+        assert_eq!(parse_sensor_from_list_cameras("No cameras available!"), None);
+    }
+
+    #[test]
+    fn resolve_tuning_file_ignores_default_and_missing_paths() {
+        assert_eq!(resolve_tuning_file(""), None);
+        assert_eq!(resolve_tuning_file("default"), None);
+        assert_eq!(resolve_tuning_file("/nonexistent/tuning.json"), None);
     }
 }

@@ -2,6 +2,7 @@ use std::fs;
 
 #[derive(Debug, Clone)]
 pub struct Telemetry {
+    pub hostname: String,
     pub temp_c: f32,
     pub mem_used_mb: u32,
     pub mem_total_mb: u32,
@@ -10,6 +11,13 @@ pub struct Telemetry {
 }
 
 pub fn read_telemetry() -> Telemetry {
+    let hostname = fs::read_to_string("/proc/sys/kernel/hostname")
+        .or_else(|_| fs::read_to_string("/etc/hostname"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "pi-cam".to_string());
+
     let temp_c = fs::read_to_string("/sys/class/thermal/thermal_zone0/temp")
         .ok()
         .and_then(|s| s.trim().parse::<f32>().ok())
@@ -27,6 +35,7 @@ pub fn read_telemetry() -> Telemetry {
     let wifi_rssi_dbm = read_wifi_rssi();
 
     Telemetry {
+        hostname,
         temp_c,
         mem_used_mb,
         mem_total_mb,

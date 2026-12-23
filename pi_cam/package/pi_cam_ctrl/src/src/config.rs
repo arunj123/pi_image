@@ -49,6 +49,14 @@ pub struct CameraConfig {
     pub rotation: u32,
     pub hflip: bool,
     pub vflip: bool,
+    /// Libcamera tuning mode: "" / "default", "auto_noir", or explicit .json path
+    pub tuning: String,
+    /// Night Vision B&W mode: monochrome (saturation=0) + greyworld AWB for 850nm IR LEDs
+    pub night_mode: bool,
+    /// Optional AWB mode override (e.g. "greyworld", "daylight", "tungsten")
+    pub awb: String,
+    /// Exposure compensation in EV stops (-4.0..=4.0)
+    pub ev: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -110,6 +118,10 @@ impl Default for AppConfig {
                 rotation: 0,
                 hflip: false,
                 vflip: false,
+                tuning: String::new(),
+                night_mode: false,
+                awb: String::new(),
+                ev: 0.0,
             },
             presets_path: "/tmp/presets.json".to_string(),
         }
@@ -236,6 +248,18 @@ impl AppConfig {
         }
         if let Some(v) = get_bool(&map, "CAM_VFLIP") {
             cfg.camera.vflip = v;
+        }
+        if let Some(v) = map.get("CAM_TUNING") {
+            cfg.camera.tuning = v.trim().to_string();
+        }
+        if let Some(v) = get_bool(&map, "CAM_NIGHT_MODE") {
+            cfg.camera.night_mode = v;
+        }
+        if let Some(v) = map.get("CAM_AWB") {
+            cfg.camera.awb = v.trim().to_ascii_lowercase();
+        }
+        if let Some(v) = get_f32(&map, "CAM_EV") {
+            cfg.camera.ev = v.clamp(-4.0, 4.0);
         }
         if let Some(v) = map.get("PRESETS_FILE") {
             if !v.is_empty() {

@@ -1,27 +1,37 @@
 # Raspberry Pi Images (`pi_cam`, `pi_gateway` & `pi_stream`)
 
 This repository contains three independent Raspberry Pi image families:
-- **Pi Zero 2 W Camera & Pan-Tilt Appliance (`pi_cam/`):** Lightweight read-only SquashFS Buildroot image for **Raspberry Pi Zero 2 W** with zero-copy DMA-BUF hardware H.264/MJPEG camera streaming (all official CSI sensors auto-detected), jitter-free **dual-channel hardware PWM** pan/tilt servo control, and a **540 KB zero-dependency Rust daemon (`pi-cam-ctrl`)** with embedded Web UI.
+- **Pi Camera & Pan-Tilt Appliances (`pi_cam/`):** Lightweight read-only SquashFS Buildroot images for **Raspberry Pi Zero 2 W** and **Raspberry Pi 3 Model B+ (2017, IR/NoIR Camera)** with zero-copy DMA-BUF hardware H.264/MJPEG camera streaming (all official & common CSI sensors auto-detected, plus NoIR tuning & IR Night B&W mode), jitter-free **dual-channel hardware PWM** pan/tilt servo control, and a **zero-dependency Rust daemon (`pi-cam-ctrl`)** with embedded Web UI.
 - **Buildroot Router / Gateway (`pi_gateway/`):** Lightweight read-only SquashFS images for **Raspberry Pi 4**, **Raspberry Pi 3**, and **Raspberry Pi Zero 2 W**, tuned per board for low-latency **Ethernet-to-Wi-Fi routing**.
 - **Raspberry Pi 4 Streaming Browser (`pi_stream/`):** A Debian 13 (Trixie) + Raspberry Pi OS ARM64 appliance booting directly into a full-screen Wayland browser (**Chromium + Widevine CDM** and **Google Chrome ARM64**) for smooth YouTube, Netflix, Prime Video, and JioHotstar playback.
 
 ---
 
-## Pi Zero 2 W Camera Streaming & Pan-Tilt (`pi_cam/`)
+## Raspberry Pi Camera Streaming & Pan-Tilt (`pi_cam/`)
 
-A minimal, power-cut-safe Buildroot (`2025.11.x`, Linux 6.12 `arm64`, RO SquashFS ZSTD) appliance tuned for the Pi Zero 2 W's 512 MB RAM and hardware video pipeline:
+Minimal, power-cut-safe Buildroot (`2026.11.x`, Linux 6.12 `arm64`, RO SquashFS ZSTD) camera appliances for **Raspberry Pi Zero 2 W** (`pi0`) and **Raspberry Pi 3 Model B+ (2017)** (`pi3`):
 
-- **Zero-Copy Hardware Camera Pipeline:** Uses `libcamera` (`rpicam-vid`) with `vc4-kms-v3d,cma-128`, `bcm2835-unicam` → `bcm2835-isp` → `bcm2835-codec` (hardware H.264 & MJPEG via DMA-BUF CMA heaps) and `camera_auto_detect=1` with all common Raspberry Pi CSI sensors enabled (`OV5647` v1, `IMX219` v2, `IMX708` v3, `IMX477` HQ, `IMX296` GS, `IMX258`, `IMX290`, `IMX519`).
+| Board | Defconfig | RAM / CMA | Networking | Camera & USB Features |
+|:------|:----------|:----------|:-----------|:----------------------|
+| **Raspberry Pi Zero 2 W** | `raspberrypizero2w_cam_64_defconfig` | 512 MB / `cma-128` | Wi-Fi client + AP fallback (`PiZero-Cam`) | `dwc2` USB Gadget (Serial + `DATA` Mass Storage), standard CSI auto-detect |
+| **Raspberry Pi 3 Model B+ (2017)** | `raspberrypi3_cam_64_defconfig` | 1 GB / `cma-256` | Onboard GbE (`eth0` DHCP) + Dual-band Wi-Fi + AP fallback (`Pi3-Cam`) | `dwcotg` USB host + `LAN78xx` Ethernet, **IR / NoIR camera defaults** (`CAM_TUNING=auto_noir`, live **IR Night B&W** mode, onboard IR LEDs + photoresistor support) |
+
+- **Zero-Copy Hardware Camera Pipeline:** Uses `libcamera` (`rpicam-vid`) with `vc4-kms-v3d`, `bcm2835-unicam` → `bcm2835-isp` → `bcm2835-codec` (hardware H.264 & MJPEG via DMA-BUF CMA heaps) and `camera_auto_detect=1` with all common Raspberry Pi CSI sensors enabled (`OV5647` v1, `IMX219` v2, `IMX708` v3, `IMX477` HQ, `IMX296` GS, `IMX258`, `IMX290`, `IMX519`).
+- **IR / NoIR Camera Support (Pi 3B+ default & optional on Pi Zero 2 W):**
+  - `CAM_TUNING=auto_noir` automatically detects the attached CSI sensor and loads libcamera's `<sensor>_noir.json` tuning profile (e.g. `ov5647_noir.json` / `imx219_noir.json`).
+  - Toggle **IR Night B&W** live in the Web UI (or set `CAM_NIGHT_MODE=1` in `DATA/cam.conf`) for clean monochrome night vision (`--saturation 0.0 --awb greyworld`) under 850 nm IR LEDs with hardware photoresistors (LDRs).
 - **Dual Streaming Modes (Switchable Live in Web UI or `DATA/cam.conf`):**
   - **Mode A (Default — `STREAM_MODE=webrtc`):** Hardware H.264 pushed directly by Rust (`RFC 6184` RTP-over-RTSP) to local **MediaMTX** for sub-250 ms **WebRTC (WHEP)** (`http://<ip>:8889/cam/whep`), **RTSP** (`rtsp://<ip>:8554/cam` for VLC / Home Assistant / Frigate), and **LL-HLS** (`http://<ip>:8888/cam`).
   - **Mode B (`STREAM_MODE=mjpeg`):** Pure-Rust zero-copy hardware **MJPEG** fanout over HTTP (`http://<ip>/stream.mjpeg` + `/snapshot.jpg`).
-- **Jitter-Free 2-Servo Hardware PWM Pan/Tilt:** Uses Pi Zero 2 W's two hardware PWM channels (`dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4`) — **GPIO 12 (Pin 32) = Pan**, **GPIO 13 (Pin 33) = Tilt** — driven directly via `/sys/class/pwm/pwmchip0/pwm{0,1}` by `pi-cam-ctrl`'s 50 Hz trapezoidal velocity/acceleration motion engine with soft limits, idle auto-detach, jog watchdog, and named presets.
-- **Dual Networking (`NET_MODE=auto|client|ap`):** Connects to your Wi-Fi (`WIFI_SSID`/`WIFI_PASS` in `DATA/cam.conf`, `wifi.conf`, or optional BLE provisioning), and automatically falls back to standalone AP mode (`PiZero-Cam` / `picam1234` at `http://192.168.60.1/`) if Wi-Fi is unavailable.
+- **Jitter-Free 2-Servo Hardware PWM Pan/Tilt:** Uses both hardware PWM channels (`dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4`) — **GPIO 12 (Pin 32) = Pan**, **GPIO 13 (Pin 33) = Tilt** — driven directly via `/sys/class/pwm/pwmchip0/pwm{0,1}` by `pi-cam-ctrl`'s 50 Hz trapezoidal velocity/acceleration motion engine with soft limits, idle auto-detach, jog watchdog, and named presets.
+- **Networking (`NET_MODE=auto|client|ap`):** On Pi 3B+, onboard Ethernet (`eth0`) automatically obtains a DHCP IP when plugged in; Wi-Fi connects via `WIFI_SSID`/`WIFI_PASS` in `DATA/cam.conf`, `wifi.conf`, or optional BLE provisioning, and falls back to standalone AP mode (`Pi3-Cam` / `PiZero-Cam`, password `picam1234` at `http://192.168.60.1/`) if neither Ethernet nor Wi-Fi is available.
 - **Local Build & Test:**
   ```bash
-  ./scripts/build_pi_cam.sh --test-rust
+  ./scripts/build_pi_cam.sh pi3 --test-rust   # Build Pi 3 Model B+ IR camera image
+  ./scripts/build_pi_cam.sh pi0 --test-rust   # Build Pi Zero 2 W camera image
+  ./scripts/build_pi_cam.sh all --test-rust   # Build both
   ```
-  Or download `pi0-cam-sdcard.img.xz` from the **Buildroot Pi Zero 2W Camera Image Build** GitHub Actions workflow.
+  Or download `pi3-cam-sdcard.img.xz` / `pi0-cam-sdcard.img.xz` from the **Buildroot Pi Camera Image Build** GitHub Actions workflow.
 
 ---
 
