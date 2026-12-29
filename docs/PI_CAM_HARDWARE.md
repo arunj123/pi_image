@@ -68,3 +68,12 @@ Pins verified visually against the build photos and aligned with [`pi_cam/board/
   - `camera_auto_detect=1` — auto-probes `OV5647` Rev 1.3 via `libcamera` / Unicam
   - `dtoverlay=dwc2,dr_mode=peripheral` — exposes USB gadget serial (`ttyGS0`) + `DATA` Mass Storage on the `USB` OTG port
 - User wiring & `DATA/cam.conf` quick guide: [`../pi_cam/board/pi0/overlay/mnt/data/README.txt`](../pi_cam/board/pi0/overlay/mnt/data/README.txt)
+
+---
+
+## 3D-Printed Enclosure & Pan-Tilt Gimbal CAD
+
+Parametric OpenSCAD PLA + TPU enclosure designs (tuned for **Anycubic Kobra 3 V2**) are located in [`../cad/pi_cam_enclosure/README.md`](../cad/pi_cam_enclosure/README.md):
+- **Version A:** Reuses the existing `37.2 × 33.1 mm` / `38.6 × 35.7 mm` nylon pan-tilt bracket with a custom camera adapter backplate.
+- **Version B:** Fully 3D-printed dual-supported pan-tilt yoke & camera cradle reusing the SG90 servos and white horns (no printed splines).
+- Shared `100 × 60 × 31.2 mm` base housing with exposed Mini-HDMI, dual Micro-USB, microSD, `LD3007MS` cooling fan grille (`3.1 mm` air gap above `10.9 mm` heatsink), keyhole wall slots, ¼"-20 tripod nut pocket, and TPU feet/grommet/gasket.
