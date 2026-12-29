@@ -1,37 +1,84 @@
 // ============================================================================
 // shared_tpu_accessories.scad — Printable TPU 95A Damping & Grommet Kit
-// Includes: 4x anti-slip feet, 1x split grooved cable grommet, 1x 30mm fan gasket
+// Includes: 4x anti-slip feet, 1x U-shaped split cable grommet, 1x 30mm fan gasket
 // Print flat on build plate (z = 0). No supports required.
 // ============================================================================
 
 include <params.scad>
 
 module tpu_foot() {
-    // 14 mm contact pad (3.0 mm tall) + 11.7 mm snap-in stud (1.1 mm tall)
+    // 14 mm contact pad (3.0 mm tall) + 12.20 mm press-fit stud (1.15 mm tall, snug in Ø12.0 recess)
     cylinder(d = 14.0, h = 3.0);
     translate([0, 0, 3.0 - eps])
-        cylinder(d1 = 11.75, d2 = 11.4, h = 1.15);
+        cylinder(d1 = 12.20, d2 = 11.80, h = 1.15);
+}
+
+// 2D U-profile centered on bottom semicircle origin (0, 0).
+// Bottom sits at y = -w/2; flat top sits at y = top_y.
+module u_profile_2d(w, top_y) {
+    r = w / 2;
+    hull() {
+        circle(r = r);
+        translate([-r, 0]) square([w, top_y]);
+    }
 }
 
 module tpu_split_grommet() {
-    // Split grommet installs around already-soldered power cable without desoldering!
+    // U-shaped slide-in split grommet matching rear wall U-notch (10.0 wide x 14.4 tall under lid).
+    // Semicircle center at (0, 0); bottom y = -5.0 (world z=14.0), barrel top y = +9.4 (world z=28.4).
+    // Outer flange covers up to y = +10.4 (world z=29.4, flush below 29.6 rim).
+    // 45-degree chamfered inner retention bead eliminates 90-degree overhang in TPU 95A!
+    barrel_w = pwr_grom_hole_d + 0.10; // 10.1 mm snug press-fit
+    bar_top  = base_h - pwr_notch_cz;  // 9.4 mm (total barrel height = 14.4 mm)
+    flg_top  = bar_top + 1.0;          // 10.4 mm (total flange height = 15.4 mm)
+    bead_out = 0.7;                    // 45-degree ramp height & radial flare
+
     difference() {
         union() {
-            // Outer retaining flange
-            cylinder(d = 13.8, h = 1.8);
-            // Wall seat barrel (matches wall = 2.4 mm + slight compression)
+            // Outer retaining flange (flat on build plate, z = 0..1.8)
+            linear_extrude(height = 1.8)
+                u_profile_2d(barrel_w + 3.4, flg_top);
+
+            // Wall seat barrel (matches wall = 2.4 mm)
             translate([0, 0, 1.8 - eps])
-                cylinder(d = pwr_grom_hole_d + 0.15, h = wall + 0.2);
-            // Inner retaining lip (chamfered to snap through Ø10 mm hole)
-            translate([0, 0, 1.8 + wall + 0.1])
-                cylinder(d1 = 12.2, d2 = 9.4, h = 1.6);
+                linear_extrude(height = wall + eps)
+                    u_profile_2d(barrel_w, bar_top);
+
+            // Inner 45-deg retention bead: flare out (z = 4.2..4.9) then taper back in (z = 4.9..5.6)
+            // Flat top stays clamped at y = bar_top so lid never pinches the bead.
+            hull() {
+                translate([0, 0, 1.8 + wall - eps])
+                    linear_extrude(height = 0.02)
+                        u_profile_2d(barrel_w, bar_top);
+                translate([0, 0, 1.8 + wall + bead_out])
+                    linear_extrude(height = 0.02)
+                        intersection() {
+                            offset(r = bead_out) u_profile_2d(barrel_w, bar_top);
+                            translate([-(barrel_w + 2*bead_out), -barrel_w])
+                                square([2*(barrel_w + 2*bead_out), barrel_w + bar_top]);
+                        }
+            }
+            hull() {
+                translate([0, 0, 1.8 + wall + bead_out])
+                    linear_extrude(height = 0.02)
+                        intersection() {
+                            offset(r = bead_out) u_profile_2d(barrel_w, bar_top);
+                            translate([-(barrel_w + 2*bead_out), -barrel_w])
+                                square([2*(barrel_w + 2*bead_out), barrel_w + bar_top]);
+                        }
+                translate([0, 0, 1.8 + wall + 2*bead_out])
+                    linear_extrude(height = 0.02)
+                        u_profile_2d(barrel_w, bar_top);
+            }
         }
-        // Cable bore (4.5 mm for dual 20-22 AWG leads)
+
+        // Snug cable bore (Ø3.2 mm centered 5.0 mm from curved bottom = origin (0, 0))
         translate([0, 0, -eps])
-            cylinder(d = 4.5, h = 7.0);
-        // Radial slit so cable slips sideways into grommet
-        translate([0, -0.45, -eps])
-            cube([8.0, 0.9, 7.0]);
+            cylinder(d = 3.2, h = 7.0);
+
+        // 0.8 mm vertical top slit so pre-soldered red+black leads slip in sideways
+        translate([-0.4, 0, -eps])
+            cube([0.8, flg_top + 2.0, 7.0]);
     }
 }
 
@@ -55,8 +102,8 @@ module shared_tpu_plate() {
     translate([-26,   6, 0]) tpu_foot();
     translate([-9,    6, 0]) tpu_foot();
 
-    // 1x Split Power Grommet
-    translate([4, -10, 0]) tpu_split_grommet();
+    // 1x U-Shaped Split Power Grommet (centered slightly forward so cleanly separated)
+    translate([5, -6, 0]) tpu_split_grommet();
 
     // 1x 30 mm Fan Gasket (cleanly separated from grommet and feet)
     translate([32, 4, 0]) tpu_fan_gasket();

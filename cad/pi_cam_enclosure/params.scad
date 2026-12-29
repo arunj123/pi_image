@@ -8,21 +8,22 @@
 $fn = 36;
 eps = 0.05;
 
-// --- FDM Print Tolerances & Fasteners (PLA / TPU 95A) ---
+// --- FDM Print Tolerances & Fasteners (PETG / PLA / TPU 95A) ---
 wall        = 2.4;
 floor_t     = 2.4;
 lid_t       = 2.8;
 tol         = 0.25;
 
-m2_tap      = 1.85;
+// Tightened self-tapping pilot diameters for stronger thread bite (verify on coupon)
+m2_tap      = 1.70;
 m2_clear    = 2.30;
-m25_tap     = 2.35;
+m25_tap     = 2.20;
 m25_clear   = 2.80;
-m3_tap      = 2.80;
+m3_tap      = 2.65;
 m3_clear    = 3.30;
 
 // 1/4"-20 tripod hex nut (standard UNC: 7/16" AF = 11.11 mm, ~5.6 mm thick)
-tripod_nut_af   = 11.35;
+tripod_nut_af   = 11.30;
 tripod_nut_h    = 5.8;
 tripod_bore_d   = 6.6;
 
@@ -31,10 +32,13 @@ enc_w       = 100.0;
 enc_d       = 60.0;
 enc_r       = 4.0;
 cavity_h    = 26.0;
-base_h      = floor_t + cavity_h;       // 28.4 mm
-total_h     = base_h + lid_t;           // 31.2 mm
-lid_lip_h   = 1.2;
-lid_lip_t   = 1.6;
+base_h      = floor_t + cavity_h;       // 28.4 mm (lid seat plane)
+total_h     = base_h + lid_t;           // 31.2 mm (outer top of lid plate)
+lid_lip_h   = 1.2;                      // upward outer rim on base enclosure
+base_rim_t  = 1.2;                      // 3 perimeters outer alignment rim thickness
+lid_inset   = base_rim_t + tol;         // 1.45 mm inset per side for flat lid
+lid_w       = enc_w - 2 * lid_inset;    // 97.1 mm
+lid_d       = enc_d - 2 * lid_inset;    // 57.1 mm
 
 // --- Raspberry Pi Zero 2 W ---
 pi_w            = 65.0;
@@ -81,10 +85,17 @@ tower_pos = [
     [93.0, 7.0]                         // front-right
 ];
 
-// --- Rear Power Cable Grommet Port ---
-pwr_grom_x      = 80.0;
-pwr_grom_z      = 11.5;
+// --- Rear Power Cable U-Notch Port (no-desolder harness entry) ---
+pwr_grom_x      = 82.0;                 // shifted for 4.0 mm wall clear of servo slot
 pwr_grom_hole_d = 10.0;
+pwr_notch_bot_z = 14.0;                 // semicircular bottom center at z = 19.0
+pwr_notch_r     = pwr_grom_hole_d / 2;  // 5.0 mm
+pwr_notch_cz    = pwr_notch_bot_z + pwr_notch_r; // 19.0 mm
+
+// --- Symmetric Keyhole Wall-Mount Slots ---
+// Placed at [21.0, 79.0] so right shroud (x=73.5..84.5) leaves 14.75 mm clear
+// straight-in space to load the 1/4"-20 hex nut into the +X side slot.
+keyhole_xs      = [21.0, 79.0];
 
 // --- Gimbal & Cable Slot Coordinates on Lid ---
 gimbal_cx       = 68.5;
@@ -99,14 +110,14 @@ v1_tilt_pitch   = 22.0;
 
 // Lid cable exit slots
 csi_slot_x1     = 90.0;
-csi_slot_x2     = 94.0;                 // 4.0 mm wide slot
+csi_slot_x2     = 94.0;                 // 4.0 mm wide slot (chamfered top & bottom)
 csi_slot_y1     = 14.0;
 csi_slot_y2     = 35.0;                 // 21.0 mm long
 
-servo_slot_x1   = 63.0;
-servo_slot_x2   = 74.0;                 // 11.0 mm long
+servo_slot_x1   = 62.0;
+servo_slot_x2   = 73.0;                 // 11.0 mm wide slot
 servo_slot_y1   = 49.0;
-servo_slot_y2   = 53.5;                 // 4.5 mm wide
+servo_slot_y2   = enc_d - lid_inset + 0.5; // open through rear edge of lid for no-desolder drop-in
 
 // --- Raspberry Pi Camera Module Rev 1.3 (OV5647) ---
 cam_w           = 25.0;
@@ -133,21 +144,27 @@ sg90_flange_z   = 16.0;                 // bottom of body to underside of flange
 sg90_pitch      = 27.5;                 // mounting screw center-to-center
 sg90_shaft_off  = 6.0;                  // shaft center from front end of body
 sg90_center_off = sg90_body_l/2 - sg90_shaft_off; // 5.4 mm offset from shaft to body center
+sg90_boss_d     = 12.0;                 // cylindrical gear boss diameter (~11.8 mm nom.)
+sg90_boss_h     = 3.2;                  // gear boss height above upper gear tower
+sg90_spline_h   = 3.5;                  // white-nylon spline height above gear boss
 sg90_horn_hub_d = 7.6;
 sg90_horn_arm_w = 5.6;
 sg90_horn_t     = 2.0;
 
 // --- Version B: Printed Pan-Tilt Mechanism Parameters ---
-v2_turret_base_z = 21.3;                // flange underside height in lid local coords (world 49.7)
-v2_gear_top_z    = 27.8;                // SG90 gear-tower top in lid local coords (world 56.2)
-v2_yoke_inner_w  = 36.0;                // inner span between left & right uprights (±18.0)
+v2_turret_base_z = 22.3;                // lid_t(2.8) + 2.0 floor + 17.5 pocket (1.5 mm clear under SG90)
+v2_gear_top_z    = v2_turret_base_z + (sg90_body_h - sg90_flange_z); // 28.8 mm (top of SG90 case)
+v2_thrust_top_z  = v2_gear_top_z + sg90_boss_h + 0.2;                // 32.2 mm (clears Ø11.8 gear boss!)
+v2_yoke_inner_l  = 18.0;                // left upright inner face at x = -18.0 mm
+v2_yoke_inner_r  = 21.5;                // right upright inner face at x = +21.5 mm (+3.5 mm outward!)
 v2_yoke_wall     = 4.0;                 // upright wall thickness
-v2_yoke_base_t   = 5.0;                 // yoke floor thickness
-v2_tilt_axis_z   = 26.0;                // tilt axis height above yoke bottom
-v2_cradle_w      = 30.0;                // outer cradle width (±15.0, fits inside 36.0 span)
-v2_cradle_h      = 28.0;                // outer cradle height
-v2_cradle_depth  = 10.0;                // rear depth behind PCB front (4.5 back + 4.5 CSI + 1.0 PCB)
-v2_cradle_axis_z = 4.0;                 // tilt axis z inside solid 4.5 mm back wall
+v2_yoke_base_t   = 6.0;                 // yoke floor (2.5 pocket + 1.8 retention web + 1.7 csk)
+v2_tilt_axis_z   = 30.0;                // tilt axis height above yoke bottom (24.0 mm above floor)
+v2_cradle_w      = 31.0;                // outer cradle width (±15.5, 2.75 mm side walls)
+v2_cradle_h      = 28.0;                // outer cradle height (±14.0)
+v2_cradle_back_t = 7.5;                 // solid back wall enclosing pivot bore & horn arm lock
+v2_cradle_depth  = v2_cradle_back_t + 4.5 + cam_t; // 13.0 mm (PCB front sits at z = 13.0)
+v2_cradle_axis_z = 5.0;                 // tilt axis z inside solid 7.5 mm back wall
 v2_bezel_d       = 6.5;                 // shared front shroud thickness
 
 // ============================================================================
@@ -216,82 +233,84 @@ module teardrop_x(d, h) {
     }
 }
 
-// Shared base lid plate with fan grille, cable slots, M3 holes, and alignment lip
+// Shared FLAT base lid plate (100% support-free at z = 0!)
+// Alignment rim moved to shared_base_enclosure; fan corner pegs removed.
 module lid_base_plate() {
-    union() {
-        difference() {
-            // Main lid plate (z = 0..lid_t in local frame; sits at world z = base_h)
-            rounded_box(enc_w, enc_d, lid_t, enc_r);
+    difference() {
+        // Main lid plate (z = 0..lid_t in local frame; sits inside base rim at world z = base_h)
+        translate([lid_inset, lid_inset, 0])
+            rounded_box(lid_w, lid_d, lid_t, max(1.0, enc_r - lid_inset));
 
-            // 4x countersunk M3 enclosure screw holes
-            for (p = tower_pos) {
-                translate([p[0], p[1], -eps])
-                    cylinder(d = m3_clear, h = lid_t + 2*eps);
-                translate([p[0], p[1], lid_t - 1.6])
-                    cylinder(d1 = m3_clear, d2 = 6.2, h = 1.6 + eps);
-            }
+        // 4x countersunk M3 enclosure screw holes
+        for (p = tower_pos) {
+            translate([p[0], p[1], -eps])
+                cylinder(d = m3_clear, h = lid_t + 2*eps);
+            translate([p[0], p[1], lid_t - 1.6])
+                cylinder(d1 = m3_clear, d2 = 6.2, h = 1.6 + eps);
+        }
 
-            // 30 mm cooling fan intake grille (slotted concentric bars for finger safety)
-            translate([fan_cx, fan_cy, -eps]) {
+        // 30 mm cooling fan intake grille (slotted concentric bars for finger safety)
+        translate([fan_cx, fan_cy, -eps]) {
+            difference() {
+                cylinder(d = fan_bore_d, h = lid_t + 2*eps);
+                // Cross bars + ring for strong printable grille
+                for (ang = [0, 90])
+                    rotate([0, 0, ang])
+                        translate([-fan_bore_d/2 - 1, -1.0, -eps])
+                            cube([fan_bore_d + 2, 2.0, lid_t + 4*eps]);
                 difference() {
-                    cylinder(d = fan_bore_d, h = lid_t + 2*eps);
-                    // Cross bars + ring for strong printable grille
-                    for (ang = [0, 90])
-                        rotate([0, 0, ang])
-                            translate([-fan_bore_d/2 - 1, -1.0, -eps])
-                                cube([fan_bore_d + 2, 2.0, lid_t + 4*eps]);
-                    difference() {
-                        cylinder(d = 15.0, h = lid_t + 4*eps);
-                        translate([0, 0, -eps])
-                            cylinder(d = 11.4, h = lid_t + 6*eps);
-                    }
+                    cylinder(d = 15.0, h = lid_t + 4*eps);
+                    translate([0, 0, -eps])
+                        cylinder(d = 11.4, h = lid_t + 6*eps);
                 }
             }
-
-            // 4x M3 fan mounting holes (24x24 mm, countersunk on top)
-            for (dx = [-1, 1], dy = [-1, 1]) {
-                fx = fan_cx + dx * fan_hole_pitch/2;
-                fy = fan_cy + dy * fan_hole_pitch/2;
-                translate([fx, fy, -eps])
-                    cylinder(d = m3_clear, h = lid_t + 2*eps);
-                translate([fx, fy, lid_t - 1.5])
-                    cylinder(d1 = m3_clear, d2 = 6.0, h = 1.5 + eps);
-            }
-
-            // CSI ribbon exit slot (right side of gimbal)
-            translate([(csi_slot_x1 + csi_slot_x2)/2, (csi_slot_y1 + csi_slot_y2)/2, -eps])
-                linear_extrude(height = lid_t + 2*eps)
-                    slot_y_2d(csi_slot_x2 - csi_slot_x1, csi_slot_y2 - csi_slot_y1);
-
-            // Servo wire pass-through slot (rear of gimbal)
-            translate([(servo_slot_x1 + servo_slot_x2)/2, (servo_slot_y1 + servo_slot_y2)/2, -eps])
-                linear_extrude(height = lid_t + 2*eps)
-                    slot_x_2d(servo_slot_x2 - servo_slot_x1, servo_slot_y2 - servo_slot_y1);
         }
 
-        // Stepped perimeter alignment lip on underside (fits inside cavity with tol)
-        // Interrupted around the 4 screw towers and fan body
-        translate([0, 0, -lid_lip_h])
-        difference() {
-            translate([wall + tol, wall + tol, 0])
-                rounded_box(enc_w - 2*(wall + tol), enc_d - 2*(wall + tol), lid_lip_h + eps, max(1.0, enc_r - wall));
-            translate([wall + tol + lid_lip_t, wall + tol + lid_lip_t, -eps])
-                rounded_box(enc_w - 2*(wall + tol + lid_lip_t), enc_d - 2*(wall + tol + lid_lip_t), lid_lip_h + 3*eps, max(0.5, enc_r - wall - lid_lip_t));
-            // Relief around 4 corner screw towers
-            for (p = tower_pos)
-                translate([p[0], p[1], -eps])
-                    cylinder(d = tower_od + 2*tol + 0.8, h = lid_lip_h + 3*eps);
-            // Relief for front edge fan clearance
-            translate([fan_cx - fan_sz/2 - 0.5, 0, -eps])
-                cube([fan_sz + 1.0, fan_cy - fan_sz/2 + 4.5, lid_lip_h + 3*eps]);
-        }
-
-        // Internal corner locating ribs around 30 mm fan (keep fan centered)
+        // 4x M3 fan mounting holes (24x24 mm, countersunk on top)
         for (dx = [-1, 1], dy = [-1, 1]) {
-            rx = fan_cx + dx * (fan_sz/2 + tol + 0.8);
-            ry = fan_cy + dy * (fan_sz/2 + tol + 0.8);
-            translate([rx - 1.0, ry - 1.0, -3.5])
-                cube([2.0, 2.0, 3.5 + eps]);
+            fx = fan_cx + dx * fan_hole_pitch/2;
+            fy = fan_cy + dy * fan_hole_pitch/2;
+            translate([fx, fy, -eps])
+                cylinder(d = m3_clear, h = lid_t + 2*eps);
+            translate([fx, fy, lid_t - 1.5])
+                cylinder(d1 = m3_clear, d2 = 6.0, h = 1.5 + eps);
+        }
+
+        // CSI ribbon exit slot (right side of gimbal) with 0.6 mm chamfered bellmouth top & bottom
+        csi_cx = (csi_slot_x1 + csi_slot_x2) / 2;
+        csi_cy = (csi_slot_y1 + csi_slot_y2) / 2;
+        csi_w  = csi_slot_x2 - csi_slot_x1;
+        csi_l  = csi_slot_y2 - csi_slot_y1;
+        translate([csi_cx, csi_cy, -eps])
+            linear_extrude(height = lid_t + 2*eps)
+                slot_y_2d(csi_w, csi_l);
+        // Bottom chamfer (0.6 mm tall, 0.6 mm flare per side)
+        hull() {
+            translate([csi_cx, csi_cy, -eps])
+                linear_extrude(height = 0.02)
+                    offset(r = 0.6) slot_y_2d(csi_w, csi_l);
+            translate([csi_cx, csi_cy, 0.6])
+                linear_extrude(height = 0.02)
+                    slot_y_2d(csi_w, csi_l);
+        }
+        // Top chamfer (0.6 mm tall, 0.6 mm flare per side)
+        hull() {
+            translate([csi_cx, csi_cy, lid_t - 0.6])
+                linear_extrude(height = 0.02)
+                    slot_y_2d(csi_w, csi_l);
+            translate([csi_cx, csi_cy, lid_t + eps - 0.02])
+                linear_extrude(height = 0.02)
+                    offset(r = 0.6) slot_y_2d(csi_w, csi_l);
+        }
+
+        // Servo wire pass-through slot — OPEN through rear edge of lid for no-desolder drop-in!
+        srv_w = servo_slot_x2 - servo_slot_x1;
+        srv_cx = (servo_slot_x1 + servo_slot_x2) / 2;
+        hull() {
+            translate([srv_cx, servo_slot_y1 + srv_w/2, -eps])
+                cylinder(d = srv_w, h = lid_t + 2*eps);
+            translate([servo_slot_x1, servo_slot_y2, -eps])
+                cube([srv_w, 2.0, lid_t + 2*eps]);
         }
     }
 }
@@ -364,6 +383,7 @@ module pi_cam_v13_dummy() {
 }
 
 // SG90 dummy with output shaft axis on Z, mounting flange underside at z=0
+// Body tail extends toward -X; shaft sits at (0, 0).
 module sg90_dummy() {
     color([0.12, 0.35, 0.85, 0.92]) {
         // Lower body below flange
@@ -375,12 +395,12 @@ module sg90_dummy() {
         // Upper gear tower
         translate([-sg90_center_off - sg90_body_l/2, -sg90_body_w/2, sg90_flange_t])
             cube([sg90_body_l, sg90_body_w, sg90_body_h - sg90_flange_z - sg90_flange_t]);
-        // Main shaft cylinder
+        // Main shaft cylinder (Ø11.8 nom. x 3.2 mm tall)
         translate([0, 0, sg90_body_h - sg90_flange_z])
-            cylinder(d = 11.8, h = 3.2);
+            cylinder(d = 11.8, h = sg90_boss_h);
     }
     // Spline
     color([0.92, 0.92, 0.92])
-    translate([0, 0, sg90_body_h - sg90_flange_z + 3.2])
-        cylinder(d = 4.9, h = 3.5);
+    translate([0, 0, sg90_body_h - sg90_flange_z + sg90_boss_h])
+        cylinder(d = 4.9, h = sg90_spline_h);
 }

@@ -1,10 +1,7 @@
 // ============================================================================
-// v1_lid_existing_gimbal.scad — Version A Lid for Existing Nylon PTZ Bracket (PLA)
+// v1_lid_existing_gimbal.scad — Version A Lid for Existing Nylon PTZ Bracket
 // Fits user-measured 37.2 x 33.1 mm pan-tilt base flange.
-// Print upside-down OR flat on outer top (plinth up, check minor rim bridging).
-// Recommended: Print flat with z = 0 (lid underside) on plate, lip trimmed or tiny support.
-// Best orientation: Flip X 180° in slicer (top flat on bed) if omitting raised plinth,
-// or print plinth UP with standard tree support under perimeter lip only.
+// Print FLAT on underside (z = 0). 100% support-free!
 // ============================================================================
 
 include <params.scad>
@@ -33,12 +30,13 @@ module v1_lid_existing_gimbal() {
         translate([gimbal_cx, gimbal_cy, -eps])
             cylinder(d = 10.5, h = lid_t + plinth_h + 2*eps);
 
-        // 4x elongated M3 mounting slots accommodating slight nylon bracket variance
-        // Spans ±13.5..16.5 mm (X) by ±11.5..14.5 mm (Y)
+        // 4x rounded-rect M3 mounting slots accommodating BOTH X & Y bracket variance
+        // Centers at ±15.0 (X), ±13.0 (Y); slot 6.2 x 4.6 -> M3 shank adjusts ±13.55..16.45 (X)
+        // and ±12.35..13.65 (Y) — use M3 flat washers under screw heads!
         for (sx = [-1, 1], sy = [-1, 1]) {
             translate([gimbal_cx + sx * 15.0, gimbal_cy + sy * 13.0, -eps])
                 linear_extrude(height = lid_t + plinth_h + 2*eps)
-                    slot_x_2d(6.2, m3_clear);
+                    rounded_rect_c_2d(6.2, 4.6, 2.0);
         }
     }
 }
