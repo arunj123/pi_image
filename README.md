@@ -23,6 +23,15 @@ A minimal, power-cut-safe Buildroot (`2025.11.x`, Linux 6.12 `arm64`, RO SquashF
   ```
   Or download `pi0-cam-sdcard.img.xz` from the **Buildroot Pi Zero 2W Camera Image Build** GitHub Actions workflow.
 
+### Hardware Setup
+Full BOM, verified pinout, solder close-ups, and power architecture notes: [docs/PI_CAM_HARDWARE.md](docs/PI_CAM_HARDWARE.md).
+
+Pi Zero 2 W with `OV5647` Rev 1.3 camera, dual SG90 pan/tilt servos on GPIO 12/13 (Pins 32/33), `LD3007MS` 5 V cooling fan on Pins 4/6, and parallel USB-A 5 V power tap soldered to the underside test pads.
+
+| Top View | Underside View |
+| :---: | :---: |
+| ![Pi Zero 2 W Camera Setup — Top View](docs/images/pi_cam_setup_top.jpg) | ![Pi Zero 2 W Camera Setup — Underside View](docs/images/pi_cam_setup_bottom.jpg) |
+
 ---
 
 ## Raspberry Pi 4 Streaming Browser (`pi_stream/`)
