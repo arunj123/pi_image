@@ -145,8 +145,8 @@ sg90_pitch      = 27.5;                 // mounting screw center-to-center
 sg90_shaft_off  = 6.0;                  // shaft center from front end of body
 sg90_center_off = sg90_body_l/2 - sg90_shaft_off; // 5.4 mm offset from shaft to body center
 sg90_boss_d     = 12.0;                 // cylindrical gear boss diameter (~11.8 mm nom.)
-sg90_boss_h     = 3.2;                  // gear boss height above upper gear tower
-sg90_spline_h   = 3.5;                  // white-nylon spline height above gear boss
+sg90_boss_h     = 4.8;                  // measured: 30.2 - 22.5 - 2.9 = 4.8 mm blue boss height
+sg90_spline_h   = 2.9;                  // measured: 2.8-3.0 mm white spline height (total 30.2 mm)
 sg90_horn_hub_d = 7.6;
 sg90_horn_arm_w = 5.6;
 sg90_horn_t     = 2.0;
@@ -154,11 +154,11 @@ sg90_horn_t     = 2.0;
 // --- Version B: Printed Pan-Tilt Mechanism Parameters ---
 v2_turret_base_z = 22.3;                // lid_t(2.8) + 2.0 floor + 17.5 pocket (1.5 mm clear under SG90)
 v2_gear_top_z    = v2_turret_base_z + (sg90_body_h - sg90_flange_z); // 28.8 mm (top of SG90 case)
-v2_thrust_top_z  = v2_gear_top_z + sg90_boss_h + 0.2;                // 32.2 mm (clears Ø11.8 gear boss!)
+v2_thrust_top_z  = v2_gear_top_z + sg90_boss_h + 1.2;                // 34.8 mm (clears 33.6 blue boss by 1.2 mm!)
 v2_yoke_inner_l  = 18.0;                // left upright inner face at x = -18.0 mm
-v2_yoke_inner_r  = 21.5;                // right upright inner face at x = +21.5 mm (+3.5 mm outward!)
+v2_yoke_inner_r  = 21.5;                // right upright inner face at x = +21.5 mm (1.2 mm clear of 4.8 boss!)
 v2_yoke_wall     = 4.0;                 // upright wall thickness
-v2_yoke_base_t   = 6.0;                 // yoke floor (2.5 pocket + 1.8 retention web + 1.7 csk)
+v2_yoke_base_t   = 6.5;                 // yoke floor (3.2 horn pocket + 3.3 deck, open Ø6.4 center)
 v2_tilt_axis_z   = 30.0;                // tilt axis height above yoke bottom (24.0 mm above floor)
 v2_cradle_w      = 31.0;                // outer cradle width (±15.5, 2.75 mm side walls)
 v2_cradle_h      = 28.0;                // outer cradle height (±14.0)

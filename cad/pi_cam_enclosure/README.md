@@ -1,6 +1,6 @@
 # Pi Zero 2 W Camera Enclosure & Pan-Tilt Gimbal CAD (PETG / PLA + TPU)
 
-Parametric **OpenSCAD 2021.01+** 3D-printable enclosure and two interchangeable pan-tilt gimbal options for the **Raspberry Pi Zero 2 W + OV5647 Rev 1.3** camera rig, tuned for the **Anycubic Kobra 3 V2** (`0.4 mm` nozzle, `0.20 mm` layer height). **All 8 printable parts print flat with zero supports.**
+Parametric **OpenSCAD 2021.01+** 3D-printable enclosure and two interchangeable pan-tilt gimbal options for the **Raspberry Pi Zero 2 W + OV5647 Rev 1.3** camera rig, tuned for the **Anycubic Kobra 3 V2** (`0.4 mm` nozzle, `0.20 mm` layer height). **All 9 printable parts print flat with zero supports.**
 
 Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upward `1.2 mm` alignment rim), cooling fan integration, rounded-rectangle exposed ports (including Mini-HDMI & deep microSD relief), no-desolder rear power U-notch & open rear lid servo slot, TPU accessories, and PCB-clamping camera front bezel** — swap just the lid and gimbal parts to switch between them.
 
@@ -21,7 +21,7 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 - **Heatsink → `LD3007MS` 30×30×7 mm fan:** `3.1 mm` air gap above the `10.9 mm` heatsink (`1.9 mm` with optional `1.2 mm` TPU gasket).
 - **No-desolder assembly:** Top-open rear power U-notch (`x = 82.0 mm`, `z = 14.0..29.6 mm`) paired with a U-shaped split TPU grommet (`45°` bevel, `Ø3.2 mm` bore) + rear-open lid servo wire slot (`x = 62..73 mm`).
 - **Exposed ports:** Rounded-rectangle Mini-HDMI (`16.5 × 9.5 mm`, `1.4 mm` outer recess), combined Dual Micro-USB (`26.5 × 9.0 mm`, `1.4 mm` outer recess), and microSD slot with deep `1.6 mm` thumb-pull relief.
-- **Mounting & safety:** 4× recessed TPU damping feet (`Ø12.2 mm` press-fit studs), 2× symmetric shrouded keyhole wall-mount slots (`58 mm` spacing at `x = 21, 79 mm`), captive `+X` side-loading ¼"-20 hex-nut tripod pocket (`z = 1.2..7.0 mm` for standard `4.5–5.5 mm` QR screws), and internal zip-tie anchor bridge (`88, 38 mm`).
+- **Mounting & safety:** 4× recessed TPU damping feet (`Ø12.2 mm` press-fit studs), 2× symmetric shrouded keyhole wall-mount slots (`58 mm` spacing at `x = 21, 79 mm`), captive `+X` side-loading ¼"-20 hex-nut tripod pocket (`x = 50..72 mm` drop-in well, `z = 1.2..7.0 mm` for standard `5.56 mm` nuts and `4.5–5.5 mm` QR screws), and internal zip-tie anchor bridge (`88, 38 mm`).
 - **100% support-free flat lids:** Alignment rim moved onto the base top edge; redundant `3.5 mm` corner fan pegs removed; chamfered CSI ribbon exit slot (`0.6 mm` bellmouth top & bottom).
 
 ---
@@ -38,15 +38,16 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 ### Version A — Reuse Existing Nylon Pan-Tilt Bracket (`37.2 × 33.1 mm` base, `38.6 × 35.7 mm` tilt plate)
 | STL File | Material | Qty | Orientation | Supports | Notes |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| [`stl/v1_lid_existing_gimbal.stl`](stl/v1_lid_existing_gimbal.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | `37.6 × 33.5 mm` pocket + X & Y M3 slots (`6.2 × 4.6 mm`) + center bore + open rear servo slot |
-| [`stl/v1_cam_backplate.stl`](stl/v1_cam_backplate.stl) | **PETG** | 1 | Back face down (`z = 0`) | **None** | `34 × 35 × 3.5 mm` solid plate, `4.5 mm` M2 standoffs (zero counterbore overlap, no CSI cut needed) |
+| [`stl/v1_lid_existing_gimbal.stl`](stl/v1_lid_existing_gimbal.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | `37.6 × 33.5 mm` pocket + `6.0 × 5.2 mm` M3 slots at `±14.8 × ±14.0` (matches measured `32.5 × 31.5 mm` outer holes) |
+| [`stl/v1_cam_backplate.stl`](stl/v1_cam_backplate.stl) | **PETG** | 1 | Back face down (`z = 0`) | **None** | `34 × 35 × 3.5 mm` solid plate, `4.5 mm` M2 standoffs, true `5.7 mm` blind pilot holes (zero counterbore overlap) |
 
 ### Version B — Fully 3D-Printed Dual-Supported Pan-Tilt (Reuses SG90 Servos & White Horns)
 | STL File | Material | Qty | Orientation | Supports | Notes |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| [`stl/v2_lid_printed_pan_base.stl`](stl/v2_lid_printed_pan_base.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | SG90 pan turret (`-X` tail wire groove) + raised `32.2 mm` thrust arches clearing `Ø11.8 mm` gear boss |
-| [`stl/v2_pan_yoke.scad`](v2_pan_yoke.scad) / [`stl/v2_pan_yoke.stl`](stl/v2_pan_yoke.stl) | **PETG** | 1 | Flat on yoke base (`z = 0`) | **None** | `6 mm` base with `1.8 mm` horn web + `0.20 mm` sacrificial bridge + ribbon scallop; right upright shifted `+3.5 mm`, Tilt SG90 tail rearward (`+Y`) |
-| [`stl/v2_tilt_camera_cradle.stl`](stl/v2_tilt_camera_cradle.stl) | **PETG** | 1 | Back face down (`z = 0`) | **None** | Solid `7.5 mm` back wall enclosing left M3 pivot + `1.3 mm` rim under horn hub + M2 horn-arm lock |
+| [`stl/v2_lid_printed_pan_base.stl`](stl/v2_lid_printed_pan_base.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | SG90 pan turret (full-height `-X` open cable slot) + raised `34.8 mm` thrust arches clearing measured `4.8 mm` blue boss |
+| [`stl/v2_pan_clamp.stl`](stl/v2_pan_clamp.stl) | **PETG** | 1 | Flat (`z = 0`) | **None** | `4.4 × 18.5 × 2.5 mm` strap straddling the `-X` open cable slot (`2× M2` at `y = ±6.5 mm`) |
+| [`stl/v2_pan_yoke.stl`](stl/v2_pan_yoke.stl) | **PETG** | 1 | Flat on yoke base (`z = 0`) | **None** | `6.5 mm` base, `3.2 mm` horn pocket (`4.0 mm` hub), open `Ø6.4 mm` stock-screw hole, `2× M2` horn-arm clamp holes, Tilt SG90 tail rearward (`+Y`) |
+| [`stl/v2_tilt_camera_cradle.stl`](stl/v2_tilt_camera_cradle.stl) | **PETG** | 1 | Back face down (`z = 0`) | **None** | Solid `7.5 mm` back wall enclosing left M3 pivot, true `5.7 mm` M2 camera pilots, `1.3 mm` rim under horn hub, M2 horn-arm lock |
 
 *(Reference assembly & section renders/STLs are saved under `stl/assembly_*.stl` and `renders/` — do **not** print `assembly_*` files.)*
 
@@ -77,23 +78,25 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 - *(Optional)* **1× 2.5 mm nylon zip tie** — anchors the incoming USB-A power cable to the internal bridge at `(88, 38)`
 
 ### Version A Only
-- **4× M3 × 8–10 mm** screws + flat washers + nuts — mount existing nylon pan-tilt base flange through lid `6.2 × 4.6 mm` slots *(use washers to span slot width)*
-- **4× M2 × 6 mm** countersunk/pan screws + nuts — mount `v1_cam_backplate` to the existing `38.6 × 35.7 mm` tilt plate (`22 mm` hole-to-hole) **before** attaching the camera PCB
+- **4× M3 × 8–10 mm** screws + flat washers (under **both screw heads AND nuts**) + nuts — mount existing nylon pan-tilt base flange through lid `6.0 × 5.2 mm` slots
+- **4× M2 × 8 mm** countersunk/pan screws + nuts — mount `v1_cam_backplate` to the existing `38.6 × 35.7 mm` tilt plate (`22 mm` hole-to-hole) **before** attaching the camera PCB *(M2×6 is too short once stacked with plate + bracket + nut)*
 
 ### Version B Only
-- **2× M2 × 6 mm** self-tapping / SG90 mounting screws — secure Pan SG90 into lid turret
-- **2× M2 × 8 mm** machine screws + nuts — bolt Tilt SG90 flange to right upright (avoids splitting horizontal layers with self-taps)
+- **1× M2 × 6 mm** self-tapping / SG90 mounting screw — secure Pan SG90 `+X` shaft-end ear into lid turret
+- **2× M2 × 8 mm** self-tapping screws — fasten `v2_pan_clamp` across the `-X` open cable slot (`y = ±6.5 mm`)
+- **2× M2 × 6 mm** pan-head screws — bolt `v2_pan_yoke` rigidly onto the white pan horn arms (`x = ±10.5 mm`)
+- **2× M2 × 10 mm** machine screws + nuts — bolt Tilt SG90 flange to right upright *(M2×8 ends almost flush with the nut)*
 - **1× M3 × 8–10 mm** pan-head screw — left passive pivot axle through `v2_pan_yoke` into `v2_tilt_camera_cradle`
-- **1× M2 × 5–6 mm** self-tapping screw — locks the Tilt SG90 trimmed single-arm horn into the right face of `v2_tilt_camera_cradle` (plus **2× optional M2 × 4 mm** pan-horn arm pinning screws in `v2_pan_yoke`)
-- **2× SG90 white horns + pan center horn screw** — 1× trimmed cross/2-arm horn (pan yoke underside) + 1× trimmed single-arm horn (tilt cradle right pocket); **no 3D-printed splines required**
+- **1× M2 × 5–6 mm** self-tapping screw — locks the Tilt SG90 trimmed single-arm horn into the right face of `v2_tilt_camera_cradle`
+- **2× SG90 white horns + stock pan center horn screw** — 1× trimmed cross/2-arm horn (pan yoke underside, stock short screw reaches straight through `Ø6.4 mm` center hole) + 1× trimmed single-arm horn (tilt cradle right pocket); **no 3D-printed splines required**
 
 ---
 
 ## Pre-Print Caliper & Test Checks
 
 1. **Self-tap test coupon:** Pilot diameters are tightened to `m2_tap = 1.70 mm`, `m25_tap = 2.20 mm`, `m3_tap = 2.65 mm`. Print a quick 3-hole test strip in your chosen filament to confirm crisp thread bite before printing the full housing.
-2. **Version A bracket pitch:** Verify the actual X × Y hole spacing on your black nylon pan-tilt base flange against the lid slots (`±13.55..16.45` X, `±12.35..13.65` Y from center).
-3. **Version B SG90 clones:** SG90 clones vary slightly — verify case-top-to-boss-top height (`3.2 mm` nom.), boss diameter (`11.8 mm` nom.), white horn thickness (`2.0–2.5 mm`), and cable exit end (`-X` tail side).
+2. **Version A bracket pitch:** Lid slots are matched to your measured `32.5 × 31.5 mm` outer-to-outer (`~29.5 × 28.5 mm` center-to-center) holes (`26.6..32.6` X × `25.8..30.2` Y for M3; use flat washers under both heads and nuts).
+3. **Version B SG90 stackup:** Updated to your measured **`30.2 mm`** servo base-to-spline height (`sg90_boss_h = 4.8 mm`, `sg90_spline_h = 2.9 mm`). If your fitted white pan horn sits taller than `~8 mm` above the blue case top, adjust `v2_thrust_top_z` accordingly.
 
 ---
 
@@ -105,10 +108,11 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 4. **CSI ribbon & servo leads:** Drop the pre-soldered servo leads straight into the rear-open lid slot (`x = 62..73 mm`) and thread the unplugged `150 mm` amber FPC ribbon through the chamfered right-side slot (`x = 90..94 mm`). Seat the flat lid inside the base's `1.2 mm` rim and fasten with 4× M3 countersunk screws.
 5. **Version A camera mount:** Bolt `v1_cam_backplate` to the nylon tilt plate (`22 mm` pattern) FIRST, then clamp the `OV5647` PCB + `v1_cam_bezel` using 4× `M2 × 12 mm` countersunk screws.
 6. **Version B pan/tilt assembly & ribbon sweep check:**
-   - Drill/poke through the single **`0.20 mm` sacrificial bridge** inside the `v2_pan_yoke` horn pocket center hole (`z = 2.5..2.7 mm`).
-   - Center both SG90s electrically (`90°` / `1500 µs`) before locking horns. Route the Pan SG90 tail cable down the `-X` turret groove toward the rear servo slot, drop the Pan SG90 in, secure its 2× M2 screws, seat the trimmed horn into the yoke underside pocket, fasten the center horn screw from above onto the `1.8 mm` solid web, and optionally pin both horn arms (`2× M2`).
-   - Bolt the Tilt SG90 to the **outer** face of the right upright (`2× M2 × 8 mm` + nuts) with its **body tail pointing rearward (`+Y`)**. Press the trimmed single-arm horn into the right outer recess of `v2_tilt_camera_cradle`, secure its locking M2 screw at `(y = +9.5)`, engage the spline inside the trapped cradle, and install the left M3 passive pivot screw snug (pivoting freely).
-   - **Ribbon sweep check:** Route the `150 mm` FPC ribbon gently rearward from the chamfered CSI slot up through the yoke base's rear scallop, and jog pan limits slowly (`±60°`–`±90°`) with a live check so the right upright (`R ≈ 34 mm`) and Tilt SG90 never snag the rising ribbon.
+   - Center both SG90s electrically (`90°` / `1500 µs`) before locking horns.
+   - Drop the pre-soldered Pan SG90 straight down into the lid turret with its tail cable sliding freely down the full-height **`-X` open slot**. Secure the `+X` ear (`1× M2 × 6 mm`) and bolt `v2_pan_clamp` across the `-X` slot (`2× M2 × 8 mm`).
+   - Seat the trimmed white pan horn into the `3.2 mm` deep `v2_pan_yoke` underside pocket, drive the **stock short horn screw** straight down through the open `Ø6.4 mm` center hole, and lock the horn arms with `2× M2 × 6 mm` screws at `±10.5 mm`.
+   - Bolt the Tilt SG90 to the **outer** face of the right upright (`2× M2 × 10 mm` + nuts) with its **body tail pointing rearward (`+Y`)**. Press the trimmed single-arm horn into the right outer recess of `v2_tilt_camera_cradle`, secure its locking M2 screw at `(y = +9.5)`, engage the spline inside the trapped cradle, and install the left M3 passive pivot screw snug (pivoting freely).
+   - **Ribbon sweep check:** Because the camera end of the `150 mm` FPC ribbon (`~16 mm` wide) is wider than the `10 mm` yoke scallop, route the ribbon **behind the yoke**, test with a `150 mm` paper strip first, and start with a **`±60°` pan limit** before attempting wider sweeps.
 
 ---
 
@@ -119,6 +123,6 @@ All master parameters live in [`params.scad`](params.scad):
 - `m2_tap` (`1.70`), `m25_tap` (`2.20`), `m3_tap` (`2.65`), `tol` (`0.25`)
 - `keyhole_xs` (`[21.0, 79.0]`), `pwr_grom_x` (`82.0`), `pwr_notch_bot_z` (`14.0`)
 - `v1_base_w` (`37.2`), `v1_base_d` (`33.1`), `v1_tilt_w` (`38.6`), `v1_tilt_h` (`35.7`), `v1_tilt_pitch` (`22.0`)
-- `v2_turret_base_z` (`22.3`), `v2_thrust_top_z` (`32.2`), `v2_yoke_inner_l` (`18.0`), `v2_yoke_inner_r` (`21.5`), `v2_cradle_back_t` (`7.5`)
+- `v2_turret_base_z` (`22.3`), `sg90_boss_h` (`4.8`), `sg90_spline_h` (`2.9`), `v2_thrust_top_z` (`34.8`), `v2_yoke_base_t` (`6.5`), `v2_yoke_inner_l` (`18.0`), `v2_yoke_inner_r` (`21.5`), `v2_cradle_back_t` (`7.5`)
 
 After editing, recompile any `.scad` file in OpenSCAD (`F6` → Export STL) or via `openscad_build_and_render`.

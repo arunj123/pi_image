@@ -145,9 +145,11 @@ module shared_base_enclosure() {
         // Hex pocket (parallel flats along X for smooth +X side insertion, solid 1.6 mm roof z=7.0..8.6)
         translate([50.0, 44.0, 1.2])
             cylinder(d = tripod_nut_af / cos(30), h = tripod_nut_h, $fn = 6);
-        // Side-entry slot opening toward +X (11.30 mm wide in Y, z = 1.2..7.0)
+        // Side-entry drop-in trough opening toward +X (x = 50..72 mm, z = 1.2..7.0 mm)
+        // Opens a 13.25 x 11.30 mm drop-in well clear of boss (58.75) & right shroud (73.5)
+        // so a standard 5.56 mm thick 1/4"-20 hex nut drops straight down & slides under roof!
         translate([50.0, 44.0 - tripod_nut_af/2, 1.2])
-            cube([10.0, tripod_nut_af, tripod_nut_h]);
+            cube([22.0, tripod_nut_af, tripod_nut_h]);
     }
 }
 

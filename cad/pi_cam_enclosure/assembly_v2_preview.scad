@@ -7,12 +7,13 @@ include <params.scad>
 use <shared_base_enclosure.scad>
 use <shared_tpu_accessories.scad>
 use <v2_lid_printed_pan_base.scad>
+use <v2_pan_clamp.scad>
 use <v2_pan_yoke.scad>
 use <v2_tilt_camera_cradle.scad>
 use <v1_cam_bezel.scad>
 
 module assembly_v2() {
-    yoke_z = base_h + v2_thrust_top_z + 0.3; // 60.9 mm (clears Ø11.8 mm SG90 pan boss!)
+    yoke_z = base_h + v2_thrust_top_z + 0.3; // 63.5 mm (clears 30.2 mm SG90 blue boss by 1.2 mm!)
 
     // Base housing (PETG / PLA)
     color([0.22, 0.24, 0.28]) shared_base_enclosure();
@@ -39,13 +40,18 @@ module assembly_v2() {
     translate([gimbal_cx, gimbal_cy, base_h + v2_turret_base_z])
         sg90_dummy();
 
+    // Pan SG90 -X flange clamp strap (straddles open full-height cable slot)
+    color([0.92, 0.55, 0.20])
+    translate([gimbal_cx - sg90_center_off - sg90_pitch/2, gimbal_cy, base_h + v2_turret_base_z + sg90_flange_t])
+        v2_pan_clamp();
+
     // Printed Pan Yoke seated above thrust arches
     color([0.92, 0.55, 0.20])
     translate([gimbal_cx, gimbal_cy, yoke_z])
         v2_pan_yoke();
 
     // Tilt SG90 dummy mounted honestly on OUTER face of right upright (x = +25.5..+28.0 flange)
-    // Shaft faces -X into cradle (boss clears cradle by 2.8 mm!), body tail points REARWARD (+Y)!
+    // Shaft faces -X into cradle (4.8 mm boss clears cradle by 1.2 mm!), body tail points REARWARD (+Y)!
     translate([gimbal_cx + v2_yoke_inner_r + v2_yoke_wall + sg90_flange_t, gimbal_cy, yoke_z + v2_tilt_axis_z])
         rotate([0, -90, 0])
             rotate([0, 0, -90])

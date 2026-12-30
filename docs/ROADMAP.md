@@ -42,6 +42,24 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 - [x] Updated `docs/PI_CAM_HARDWARE.md` and `cad/pi_cam_enclosure/README.md` (23/23 relative links verified, 0 missing; total `cad/pi_cam_enclosure/` = `5.96 MB`)
 - [x] Committed verified build to Git (commit recorded via `git log -1`)
 
+### Review-Fix v2 Revision (Completed — Physical Measurements Applied)
+- [x] `params.scad`: applied measured SG90 height (`30.2 mm` base-to-spline: `sg90_boss_h = 4.8 mm`, `sg90_spline_h = 2.9 mm`), raised `v2_thrust_top_z = 34.8 mm` (`1.2 mm` boss clearance), set `v2_yoke_base_t = 6.5 mm`
+- [x] `shared_base_enclosure.scad`: extended `+X` tripod nut drop-in trough to `x = 50..72 mm` (`13.25 × 11.30 mm` well clear of `58.75` boss & `73.5` shroud) so standard `5.56 mm` `1/4"-20` hex nuts drop in cleanly
+- [x] `v1_cam_backplate.scad` & `v2_tilt_camera_cradle.scad`: moved 4× `m2_tap` cuts into outer `difference()` wrapping `union()` — mathematically verified **true `5.7 mm` pilot depth** (`-10.84 mm³` delta each)
+- [x] `v1_lid_existing_gimbal.scad`: shifted 4× `6.0 × 5.2 mm` M3 slots to `(±14.8, ±14.0)` matching user-measured `32.5 × 31.5 mm` outer-to-outer (`~29.5 × 28.5 mm` C-to-C) nylon bracket holes
+- [x] `v2_lid_printed_pan_base.scad` & new `v2_pan_clamp.scad`: full-height `-X` open cable drop-in slot (`z = 4.8..23.3 mm`) + 2× straddling M2 clamp holes (`y = ±6.5 mm`) + flat printed clamp strap (`4.4 × 18.5 × 2.5 mm`)
+- [x] `v2_pan_yoke.scad`: `3.2 mm` horn arm pocket (`4.0 mm` hub pocket), open `Ø6.4 mm` stock horn-screw access (no sacrificial bridge), 2× `M2 × 6 mm` arm-clamping bolt holes at `±10.5 mm`
+- [x] Recompiled all affected STLs via `openscad_build_and_render` (all watertight & manifold, `0` boundary/non-manifold edges):
+  - `shared_base_enclosure.stl`: `36,487.3 mm³`, `6,792` tris
+  - `v1_cam_backplate.stl`: `4,243.6 mm³`, `2,540` tris (`-10.84 mm³` = true `5.7 mm` pilots)
+  - `v1_lid_existing_gimbal.stl`: `13,982.1 mm³`, `4,720` tris
+  - `v2_lid_printed_pan_base.stl`: `30,555.3 mm³`, `4,380` tris
+  - `v2_pan_clamp.stl`: `179.7 mm³`, `452` tris (new printable part — 9 total)
+  - `v2_pan_yoke.stl`: `12,875.3 mm³`, `1,872` tris
+  - `v2_tilt_camera_cradle.stl`: `7,689.9 mm³`, `1,896` tris (`-10.84 mm³` = true `5.7 mm` pilots)
+- [x] Visually inspected fresh renders (`shared_base_enclosure_iso/top`, `v1_cam_backplate_multiview`, `v1_lid_existing_gimbal_multiview`, `v2_lid_printed_pan_base_multiview`, `v2_pan_clamp`, `v2_pan_yoke_multiview`, `v2_tilt_camera_cradle_multiview`, `assembly_v2_preview/right`, `assembly_v2_section_front/iso`) via `read_file`
+- [x] Updated `cad/pi_cam_enclosure/README.md` with corrected BOM (`M2×8` v1 backplate, M3 washers head+nut, `M2×10` v2 tilt servo, `M2×8` clamp, `M2×6` pan horn arms), `±60°` initial pan limit & `150 mm` ribbon-behind-yoke note
+
 ### Next Planned Hardware Steps
 - [ ] Verify physical measurements with calipers: existing nylon PTZ hole pitch (Version A) and SG90 clone boss/horn/cable exit (Version B)
 - [ ] Print 3-hole self-tap test coupon and chosen variant (recommend **PETG** for lids/gimbal/cradle, **TPU 95A** for kit)

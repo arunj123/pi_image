@@ -1,8 +1,9 @@
 // ============================================================================
 // v2_lid_printed_pan_base.scad — Version B Lid w/ Integrated SG90 Pan Turret
-// Drops an SG90 micro servo straight in from the TOP (no printed splines!).
-// Front & rear thrust arches rise to z = 32.2 mm to clear the Ø11.8 mm SG90
-// gear boss by 0.2 mm while supporting v2_pan_yoke under load.
+// Drops a pre-soldered SG90 micro servo straight in from the TOP with a
+// full-height -X open cable slot (no desoldering needed!) + clamp strap holes.
+// Crescent thrust arches rise to z = 34.8 mm to clear the measured 4.8 mm blue
+// gear boss (30.2 mm base-to-spline) by 1.2 mm while supporting v2_pan_yoke.
 // Print FLAT on underside (z = 0). 100% support-free!
 // ============================================================================
 
@@ -30,20 +31,24 @@ module v2_lid_printed_pan_base() {
             translate([servo_cx - body_w_pkt/2, gimbal_cy - body_d_pkt/2, lid_t + 2.0])
                 cube([body_w_pkt, body_d_pkt, v2_turret_base_z]);
 
-            // -X tail-end wire relief groove (x = 48.0..53.0, z = 4.8..10.8, safely below -X M2 pilot at z=12.3..22.3)
-            // Routes the SG90 tail cable smoothly out the rear (+Y) face toward the lid servo slot!
-            translate([48.0, gimbal_cy - 2.5, lid_t + 2.0])
-                cube([5.0, tur_d/2 + 4.0, 6.0]);
+            // Full-height open -X tail cable slot (z = 4.8..23.3, 5.0 mm wide)
+            // Lets pre-soldered Pan SG90 drop straight in from above with zero cable pinching!
+            translate([tur_x1 - 1.0, gimbal_cy - 2.5, lid_t + 2.0])
+                cube([servo_cx - body_w_pkt/2 + 1.0 - (tur_x1 - 1.0), 5.0, v2_turret_base_z - (lid_t + 2.0) + 1.0]);
 
-            // 2x M2 pilot holes for SG90 mounting flange (pitch 27.5 mm, z = 12.3..22.3)
-            for (sx = [-1, 1]) {
-                translate([servo_cx + sx * sg90_pitch/2, gimbal_cy, v2_turret_base_z - 10.0])
+            // +X M2 pilot hole for SG90 mounting flange (shaft end)
+            translate([servo_cx + sg90_pitch/2, gimbal_cy, v2_turret_base_z - 10.0])
+                cylinder(d = m2_tap, h = 11.0);
+
+            // 2x straddling M2 pilot holes on -X end (y = 22.5, 35.5) for v2_pan_clamp strap
+            for (sy = [-1, 1]) {
+                translate([servo_cx - sg90_pitch/2, gimbal_cy + sy * 6.5, v2_turret_base_z - 10.0])
                     cylinder(d = m2_tap, h = 11.0);
             }
         }
 
-        // Front & Rear raised crescent thrust-bearing arches (z = v2_turret_base_z .. v2_thrust_top_z = 32.2)
-        // Clears the Ø11.8 mm gear boss by 0.2 mm; open central drop-in channel for SG90 & flange!
+        // Front & Rear raised crescent thrust-bearing arches (z = v2_turret_base_z .. v2_thrust_top_z = 34.8)
+        // Clears the measured 4.8 mm blue gear boss (33.6 mm) by 1.2 mm; open central drop-in channel!
         difference() {
             translate([gimbal_cx, gimbal_cy, v2_turret_base_z - eps])
                 cylinder(d = 27.6, h = v2_thrust_top_z - v2_turret_base_z + eps);

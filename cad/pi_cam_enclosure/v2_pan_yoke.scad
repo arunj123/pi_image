@@ -1,10 +1,12 @@
 // ============================================================================
 // v2_pan_yoke.scad — Version B Dual-Supported U-Shaped Pan Yoke (PETG / PLA)
-// Reuses standard SG90 white horn on underside with SOLID 1.8 mm retention web
-// + 0.20 mm sacrificial bridge layer + 2x optional arm-pinning holes.
-// Right upright shifted +3.5 mm outward (x = +21.5..+25.5) so Tilt SG90 boss
-// clears cradle cleanly; Tilt SG90 body tail points REARWARD (+Y)!
-// Print flat on yoke base (z = 0). No supports required.
+// Reuses standard SG90 white horn in a 3.2 mm deep underside pocket (clears
+// measured 30.2 mm base-to-spline SG90 cleanly on 34.8 mm thrust arches!).
+// Open Ø6.4 mm center hole lets the stock short SG90 horn screw reach directly
+// into the spline (no sacrificial bridge); 2x M2x6 clamping screws at ±10.5 mm
+// bolt the yoke rigidly to the white horn arms.
+// Right upright shifted +3.5 mm outward (x = +21.5..+25.5); Tilt SG90 body tail
+// points REARWARD (+Y). Print flat on yoke base (z = 0). No supports required.
 // ============================================================================
 
 include <params.scad>
@@ -15,14 +17,14 @@ module v2_pan_yoke() {
     inner_r = v2_yoke_inner_r;                // 21.5 mm -> right upright x = +21.5..+25.5
     outer_r = inner_r + v2_yoke_wall;         // 25.5 mm
     base_d  = 26.0;                           // y = -13..+13
-    base_t  = v2_yoke_base_t;                 // 6.0 mm
+    base_t  = v2_yoke_base_t;                 // 6.5 mm
     az      = v2_tilt_axis_z;                 // 30.0 mm
 
     // Tilt SG90 body tail points REARWARD (+Y, away from camera lens facing -Y)!
     sg_cy   = sg90_center_off;                // +5.4 mm
 
     union() {
-        // --- Base Plate with Retained Underside SG90 White Horn Pocket ---
+        // --- Base Plate with 3.2 mm Deep SG90 White Horn Pocket ---
         difference() {
             union() {
                 translate([-outer_l, -base_d/2, 0])
@@ -31,28 +33,25 @@ module v2_pan_yoke() {
                 cylinder(d = 26.0, h = base_t);
             }
 
-            // Underside horn pocket (2.5 mm deep for white SG90 2-arm / cross horn)
+            // Underside horn arm pocket (3.2 mm deep for white SG90 2-arm / cross horn)
             translate([0, 0, -eps]) {
-                cylinder(d = sg90_horn_hub_d, h = 2.5 + eps);
-                linear_extrude(height = 2.5 + eps)
+                linear_extrude(height = 3.2 + eps)
                     slot_x_2d(29.0, sg90_horn_arm_w);
-                linear_extrude(height = 2.5 + eps)
+                linear_extrude(height = 3.2 + eps)
                     slot_y_2d(sg90_horn_arm_w, 16.0);
             }
+            // Deeper center hub recess (Ø8.0 x 4.0 mm) clears horn hub cap
+            translate([0, 0, -eps])
+                cylinder(d = 8.0, h = 4.0 + eps);
 
-            // Solid 1.8 mm retention web (z = 2.5..4.3) with 0.20 mm sacrificial bridge at z = 2.5..2.7
-            // Punch/drill the 0.20 mm membrane after printing so zero floating perimeter occurs!
-            translate([0, 0, 2.7])
-                cylinder(d = 2.6, h = base_t);
+            // Open Ø6.4 mm center driver/screw hole straight through (stock SG90 horn screw fits!)
+            translate([0, 0, -eps])
+                cylinder(d = 6.4, h = base_t + 2*eps);
 
-            // Top screwdriver & screw-head countersink (z = 4.3..6.0)
-            translate([0, 0, 4.3])
-                cylinder(d = 6.4, h = base_t);
-
-            // 2x optional M2 horn-arm pinning holes (prevents yoke slip/play under high torque)
+            // 2x M2 through-holes (2.30 mm) at ±10.5 mm — bolt horn arms rigidly with M2x6 screws!
             for (sx = [-1, 1]) {
                 translate([sx * 10.5, 0, -eps])
-                    cylinder(d = m2_tap, h = 4.5 + eps);
+                    cylinder(d = m2_clear, h = base_t + 2*eps);
             }
 
             // Rear ribbon-clearance scallop (clears +Y horn arm at y=±8.0 by 1.5 mm)
@@ -95,7 +94,7 @@ module v2_pan_yoke() {
             translate([inner_r + v2_yoke_wall/2, sg_cy, az])
                 cube([v2_yoke_wall + 2.0, sg90_body_l + 0.5, sg90_body_w + 0.5], center = true);
 
-            // 2x M2 through-holes for M2x8 bolts + nuts (avoids splitting thin piers with self-taps!)
+            // 2x M2 through-holes for M2x10 bolts + nuts (avoids splitting thin piers with self-taps!)
             for (sy = [-1, 1]) {
                 translate([inner_r + v2_yoke_wall/2, sg_cy + sy * sg90_pitch/2, az])
                     teardrop_x(m2_clear, v2_yoke_wall + 2.0);

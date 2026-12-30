@@ -30,13 +30,14 @@ module v1_lid_existing_gimbal() {
         translate([gimbal_cx, gimbal_cy, -eps])
             cylinder(d = 10.5, h = lid_t + plinth_h + 2*eps);
 
-        // 4x rounded-rect M3 mounting slots accommodating BOTH X & Y bracket variance
-        // Centers at ±15.0 (X), ±13.0 (Y); slot 6.2 x 4.6 -> M3 shank adjusts ±13.55..16.45 (X)
-        // and ±12.35..13.65 (Y) — use M3 flat washers under screw heads!
+        // 4x rounded-rect M3 mounting slots matched to user-measured 32.5 x 31.5 mm
+        // outer-to-outer (~29.5 x 28.5 mm center-to-center) nylon bracket holes.
+        // Centers at ±14.8 (X), ±14.0 (Y); slot 6.0 x 5.2 adjusts M3 across 26.6..32.6 (X)
+        // and 25.8..30.2 (Y) [M2.5: 25.3..30.7 Y] — use flat washers under heads AND nuts!
         for (sx = [-1, 1], sy = [-1, 1]) {
-            translate([gimbal_cx + sx * 15.0, gimbal_cy + sy * 13.0, -eps])
+            translate([gimbal_cx + sx * 14.8, gimbal_cy + sy * 14.0, -eps])
                 linear_extrude(height = lid_t + plinth_h + 2*eps)
-                    rounded_rect_c_2d(6.2, 4.6, 2.0);
+                    rounded_rect_c_2d(6.0, 5.2, 2.0);
         }
     }
 }
