@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Pi Zero 2W Camera &amp; Pan-Tilt</title>
+<title>Pi Camera &amp; Pan-Tilt</title>
 <style>
   :root {
     --bg: #0d1117; --card: #161b22; --border: #30363d;
@@ -52,7 +52,7 @@
 </head>
 <body>
 <header>
-  <h1><span id="wsDot" class="dot"></span> Pi Zero 2W Camera &amp; Pan-Tilt</h1>
+  <h1><span id="wsDot" class="dot"></span> <span id="hdrTitle">Pi Camera &amp; Pan-Tilt</span></h1>
   <div class="stats">
     <span>Temp: <b id="stTemp">--</b>°C</span>
     <span>RAM: <b id="stRam">--</b></span>
@@ -114,6 +114,13 @@
           <option value="15">15 FPS</option>
         </select>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <button id="btnNight">IR Night B&amp;W: Off</button>
+        <select id="selTuning">
+          <option value="auto_noir">NoIR (IR Cam)</option>
+          <option value="default">Standard Color</option>
+        </select>
+      </div>
       <div class="row">
         <button id="btnHflip">H-Flip: Off</button>
         <button id="btnVflip">V-Flip: Off</button>
@@ -137,7 +144,7 @@ const $ = (id) => document.getElementById(id);
 let ws = null, pc = null, currentMode = null;
 let rtcRetryTimer = null, rtcAbort = null, mjpegRetryTimer = null, playerSeq = 0;
 let camCfgSynced = false;
-let camCfg = { mode: 'webrtc', hflip: false, vflip: false, webrtc_port: 8889, rtsp_port: 8554, rtsp_path: 'cam', last_error: null, frames: 0, running: false };
+let camCfg = { mode: 'webrtc', hflip: false, vflip: false, night_mode: false, tuning: '', webrtc_port: 8889, rtsp_port: 8554, rtsp_path: 'cam', last_error: null, frames: 0, running: false };
 let draggingSlider = false;
 
 function wsSend(obj) {
@@ -160,6 +167,10 @@ function modeLabel(mode) {
 
 function updateUI(data) {
   if (data.telemetry) {
+    if (data.telemetry.hostname) {
+      $('hdrTitle').textContent = `${data.telemetry.hostname} · Camera & Pan-Tilt`;
+      document.title = `${data.telemetry.hostname} · Camera & Pan-Tilt`;
+    }
     $('stTemp').textContent = data.telemetry.temp_c.toFixed(1);
     $('stRam').textContent = `${data.telemetry.mem_used_mb}/${data.telemetry.mem_total_mb} MB`;
     $('stWifi').textContent = data.telemetry.wifi_rssi_dbm || '--';
@@ -184,12 +195,15 @@ function updateUI(data) {
     $('modeMjpeg').classList.toggle('active', camCfg.mode === 'mjpeg');
     $('btnHflip').textContent = `H-Flip: ${camCfg.hflip ? 'On' : 'Off'}`;
     $('btnVflip').textContent = `V-Flip: ${camCfg.vflip ? 'On' : 'Off'}`;
+    $('btnNight').textContent = `IR Night B&W: ${camCfg.night_mode ? 'On' : 'Off'}`;
+    $('btnNight').classList.toggle('active', !!camCfg.night_mode);
     if (!camCfgSynced) {
       camCfgSynced = true;
       const resVal = `${camCfg.width}x${camCfg.height}`;
       if ([...$('selRes').options].some((o) => o.value === resVal)) $('selRes').value = resVal;
       const fpsVal = String(camCfg.fps);
       if ([...$('selFps').options].some((o) => o.value === fpsVal)) $('selFps').value = fpsVal;
+      $('selTuning').value = (camCfg.tuning === 'auto_noir' || camCfg.tuning === 'noir') ? 'auto_noir' : 'default';
     }
     if (currentMode !== camCfg.mode) {
       currentMode = camCfg.mode;
@@ -389,9 +403,10 @@ $('modeWebRtc').onclick = () => wsSend({ cmd: 'camera', mode: 'webrtc' });
 $('modeMjpeg').onclick = () => wsSend({ cmd: 'camera', mode: 'mjpeg' });
 $('btnHflip').onclick = () => wsSend({ cmd: 'camera', hflip: !camCfg.hflip });
 $('btnVflip').onclick = () => wsSend({ cmd: 'camera', vflip: !camCfg.vflip });
+$('btnNight').onclick = () => wsSend({ cmd: 'camera', night_mode: !camCfg.night_mode });
 $('btnApplyCam').onclick = () => {
   const [w, h] = $('selRes').value.split('x').map(Number);
-  wsSend({ cmd: 'camera', width: w, height: h, fps: Number($('selFps').value) });
+  wsSend({ cmd: 'camera', width: w, height: h, fps: Number($('selFps').value), tuning: $('selTuning').value });
 };
 
 // Presets

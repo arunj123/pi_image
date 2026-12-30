@@ -1,7 +1,8 @@
-# Raspberry Pi Zero 2 W (BCM2710A1 / Cortex-A53) Camera + Hardware PWM Kernel Fragment
+# Raspberry Pi (BCM2710 / Cortex-A53) Common Camera + Hardware PWM Kernel Fragment
 # Applied on top of base Raspberry Pi 6.12 arm64 linux_kconfig.
 # Maximizes hardware acceleration: Unicam CSI-2 -> BCM2835 ISP -> BCM2835 V4L2 M2M H.264/MJPEG
 # via zero-copy DMA-BUF CMA heaps, plus dual-channel hardware PWM for jitter-free servo control.
+# Board-specific USB/Ethernet options live in board/<board>/linux.fragment.
 
 # --- Zero-Copy DMA-BUF & CMA Heaps ---
 CONFIG_CMA=y
@@ -27,7 +28,7 @@ CONFIG_VIDEO_CODEC_BCM2835=m
 CONFIG_DRM=y
 CONFIG_DRM_VC4=m
 
-# --- All Official & Common Raspberry Pi CSI Camera Sensors ---
+# --- All Official & Common Raspberry Pi CSI Camera Sensors (including NoIR / IR modules) ---
 CONFIG_VIDEO_OV5647=m
 CONFIG_VIDEO_IMX219=m
 CONFIG_VIDEO_IMX258=m
@@ -45,14 +46,6 @@ CONFIG_VIDEO_IMX708=m
 CONFIG_PWM=y
 CONFIG_PWM_SYSFS=y
 CONFIG_PWM_BCM2835=y
-
-# --- Pi Zero 2 W USB OTG + Gadget Mode ---
-# CONFIG_PCI is not set
-# CONFIG_BCMGENET is not set
-# CONFIG_USB_XHCI_HCD is not set
-CONFIG_USB_DWC2=y
-CONFIG_USB_GADGET=y
-CONFIG_USB_CONFIGFS=y
 
 # --- Low-Latency Wi-Fi Streaming, Deferred regulatory.db Load & Crypto Offload ---
 # Build cfg80211 as a module so it loads after SquashFS rootfs mount (prevents regulatory.db -2 error)

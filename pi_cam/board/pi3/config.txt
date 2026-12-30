@@ -1,0 +1,37 @@
+# Raspberry Pi 3 Model B+ (2017, 64-bit) Boot Configuration — IR Camera + Hardware PWM Pan/Tilt
+# NOTE: Do NOT enable dtoverlay=dwc2 here; Pi 3 USB host + LAN7515 Ethernet require dwcotg host mode.
+
+# 1. 64-bit Kernel
+arm_64bit=1
+kernel=Image
+
+# 2. Pi 3 Firmware Files
+start_file=start.elf
+fixup_file=fixup.dat
+
+# 3. Memory Split (libcamera uses CMA rather than legacy gpu_mem)
+gpu_mem=16
+
+# 4. VC4 KMS + 256 MB CMA (1 GB RAM on Pi 3B+) for Zero-Copy DMA-BUF Camera & Hardware H.264/MJPEG
+dtoverlay=vc4-kms-v3d,cma-256
+
+# 5. IR / NoIR CSI Camera Auto-Detection
+# Supports official & third-party OV5647 (5MP), IMX219 (8MP), IMX708 (v3), IMX477 (HQ), etc.
+# Do NOT enable legacy start_x=1; libcamera requires direct Unicam/ISP access.
+#
+# Third-party IR camera modules (e.g. OV5647 / IMX219 with IR LEDs & photoresistors):
+#   - Onboard IR LEDs + photoresistors (LDRs) switch automatically in hardware (no driver needed).
+#   - If your clone sensor does not auto-detect, change camera_auto_detect=0 and uncomment one:
+#       dtoverlay=ov5647
+#       dtoverlay=imx219
+#   - If using an IR-CUT camera whose mechanical filter is wired to the camera LED GPIO:
+#       disable_camera_led=1   # switches IR-CUT filter to night (IR pass) mode
+camera_auto_detect=1
+
+# 6. Dual-Channel Hardware PWM on GPIO 12 (PWM0 = Pan) and GPIO 13 (PWM1 = Tilt)
+# Zero CPU overhead, jitter-free 50 Hz servo control via /sys/class/pwm/pwmchip0/pwm{0,1}
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+
+# 7. Serial Console on GPIO UART0 (/dev/ttyAMA0) & Bluetooth on Mini-UART
+enable_uart=1
+dtoverlay=miniuart-bt

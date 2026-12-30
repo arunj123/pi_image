@@ -12,8 +12,8 @@ GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 mkdir -p "${BINARIES_DIR}/seedrng"
 touch "${BINARIES_DIR}/seedrng/seed.no-credit"
 
-if [ -f "${BOARD_DIR}/overlay/etc/cam_defaults.conf" ]; then
-    cp "${BOARD_DIR}/overlay/etc/cam_defaults.conf" "${BINARIES_DIR}/cam.conf"
+if [ -f "${TARGET_DIR}/etc/cam_defaults.conf" ]; then
+    cp "${TARGET_DIR}/etc/cam_defaults.conf" "${BINARIES_DIR}/cam.conf"
 fi
 
 if [ -f "${TARGET_DIR}/mnt/data/README.txt" ]; then

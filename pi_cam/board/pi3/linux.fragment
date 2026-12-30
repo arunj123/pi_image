@@ -1,0 +1,11 @@
+# Raspberry Pi 3 / 3B+ (BCM2837 / BCM2837B0, Cortex-A53) Hardware Fragment
+# Keeps DWCOTG USB host + LAN78xx (Pi 3B+ LAN7515 GbE) & SMSC95xx (Pi 3B) Ethernet;
+# strips Pi 4 PCIe/Genet/xHCI and USB peripheral gadget.
+
+# CONFIG_PCI is not set
+# CONFIG_BCMGENET is not set
+# CONFIG_USB_XHCI_HCD is not set
+# CONFIG_USB_GADGET is not set
+CONFIG_USB_DWCOTG=y
+CONFIG_USB_NET_SMSC95XX=y
+CONFIG_USB_LAN78XX=y

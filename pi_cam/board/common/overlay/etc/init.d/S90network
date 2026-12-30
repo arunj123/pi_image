@@ -128,7 +128,11 @@ EOF
     fi
 
     log "Starting Wi-Fi client on ${WLAN_IFACE}..."
-    killall wpa_supplicant udhcpc 2>/dev/null || true
+    killall wpa_supplicant 2>/dev/null || true
+    if [ -f "/var/run/udhcpc.${WLAN_IFACE}.pid" ]; then
+        kill "$(cat "/var/run/udhcpc.${WLAN_IFACE}.pid")" 2>/dev/null || true
+        rm -f "/var/run/udhcpc.${WLAN_IFACE}.pid"
+    fi
     ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
     ip link set "$WLAN_IFACE" up
     iw reg set "${WIFI_COUNTRY:-DE}" 2>/dev/null || true
@@ -165,21 +169,68 @@ EOF
     fi
 
     log "DHCP failed on ${WLAN_IFACE} (no IPv4 lease obtained); tearing down client mode."
-    killall udhcpc wpa_supplicant 2>/dev/null || true
+    killall wpa_supplicant 2>/dev/null || true
+    if [ -f "/var/run/udhcpc.${WLAN_IFACE}.pid" ]; then
+        kill "$(cat "/var/run/udhcpc.${WLAN_IFACE}.pid")" 2>/dev/null || true
+        rm -f "/var/run/udhcpc.${WLAN_IFACE}.pid"
+    fi
     ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
     return 1
 }
 
+start_ethernet() {
+    [ -d /sys/class/net/eth0 ] || return 1
+
+    log "Detected onboard Ethernet (eth0); bringing link up..."
+    ip link set eth0 up 2>/dev/null || return 1
+    enable_rps eth0
+
+    # Wait briefly (up to 4s) for cable/carrier detection
+    wait_i=0
+    carrier=0
+    while [ "$wait_i" -lt 4 ]; do
+        if [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null || echo 0)" = "1" ]; then
+            carrier=1
+            break
+        fi
+        sleep 1
+        wait_i=$((wait_i + 1))
+    done
+
+    if [ "$carrier" -ne 1 ]; then
+        log "Ethernet (eth0) has no cable/carrier."
+        return 1
+    fi
+
+    log "Ethernet link up! Requesting DHCP lease on eth0..."
+    if udhcpc -i eth0 -s "$DHCP_SCRIPT" -t 6 -T 2 -n -q >/dev/null 2>&1; then
+        eth_ip=$(ip -4 addr show eth0 2>/dev/null | awk '/inet / {print $2}' | head -n1)
+        if [ -n "$eth_ip" ]; then
+            log "Ethernet ready on eth0 (${eth_ip}). Starting background lease renewal."
+            udhcpc -i eth0 -s "$DHCP_SCRIPT" -b -p /var/run/udhcpc.eth0.pid >/dev/null 2>&1
+            return 0
+        fi
+    fi
+
+    log "Ethernet DHCP timed out on eth0."
+    return 1
+}
+
 start_ap_mode() {
-    ap_ssid="${AP_SSID:-PiZero-Cam}"
+    ap_ssid="${AP_SSID:-Pi-Cam}"
     ap_pass="${AP_PASS:-picam1234}"
     ap_chan="${AP_CHANNEL:-6}"
     ap_ip="${AP_IP:-192.168.60.1}"
     ap_start="${AP_DHCP_START:-192.168.60.10}"
     ap_end="${AP_DHCP_END:-192.168.60.50}"
+    host_name="$(hostname 2>/dev/null || echo pi-cam)"
 
     log "Starting standalone Wi-Fi AP (${ap_ssid} @ ${ap_ip} on ${WLAN_IFACE})..."
-    killall wpa_supplicant udhcpc hostapd dnsmasq 2>/dev/null || true
+    killall wpa_supplicant hostapd dnsmasq 2>/dev/null || true
+    if [ -f "/var/run/udhcpc.${WLAN_IFACE}.pid" ]; then
+        kill "$(cat "/var/run/udhcpc.${WLAN_IFACE}.pid")" 2>/dev/null || true
+        rm -f "/var/run/udhcpc.${WLAN_IFACE}.pid"
+    fi
 
     ip addr flush dev "$WLAN_IFACE" 2>/dev/null || true
     ip link set "$WLAN_IFACE" up
@@ -210,7 +261,7 @@ bind-interfaces
 dhcp-range=${ap_start},${ap_end},255.255.255.0,12h
 dhcp-option=3,${ap_ip}
 dhcp-option=6,${ap_ip}
-address=/pizero-cam.local/${ap_ip}
+address=/${host_name}.local/${ap_ip}
 address=/cam.local/${ap_ip}
 EOF
 
@@ -224,11 +275,25 @@ start() {
     ip link set lo up 2>/dev/null || true
     load_data_partition
 
+    # Boards without USB gadget (e.g. Pi 3B+) mount DATA locally for preset persistence
+    if [ ! -x /etc/init.d/S91usbgadget ] && [ -b /dev/mmcblk0p3 ] && ! mountpoint -q "$DATA_DIR"; then
+        mount -o rw,quiet /dev/mmcblk0p3 "$DATA_DIR" 2>/dev/null || true
+    fi
+
     # shellcheck disable=SC1091
     [ -f /tmp/cam.conf ] && . /tmp/cam.conf
 
+    eth_up=0
+    if start_ethernet; then
+        eth_up=1
+    fi
+
     if ! wait_for_wlan; then
-        log "ERROR: no wireless interface found!"
+        if [ "$eth_up" -eq 1 ]; then
+            log "No wireless interface found; continuing on Ethernet (eth0)."
+        else
+            log "ERROR: no wireless or Ethernet interface available!"
+        fi
         return 0
     fi
 
@@ -242,8 +307,12 @@ start() {
             ;;
         auto|*)
             if ! start_wifi_client; then
-                log "Falling back to standalone AP mode..."
-                start_ap_mode
+                if [ "$eth_up" -eq 1 ]; then
+                    log "Wi-Fi not configured/unavailable; using Ethernet (eth0) without AP fallback."
+                else
+                    log "Falling back to standalone AP mode..."
+                    start_ap_mode
+                fi
             fi
             ;;
     esac
@@ -253,6 +322,7 @@ stop() {
     detect_wlan_iface 2>/dev/null || true
     killall hostapd dnsmasq wpa_supplicant udhcpc 2>/dev/null || true
     ip link set "$WLAN_IFACE" down 2>/dev/null || true
+    [ -d /sys/class/net/eth0 ] && ip link set eth0 down 2>/dev/null || true
 }
 
 case "$1" in

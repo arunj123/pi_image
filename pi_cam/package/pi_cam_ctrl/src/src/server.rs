@@ -375,6 +375,18 @@ fn apply_camera_json(camera: &CameraManager, body: &str) {
         if let Some(vf) = json_get_bool(body, "vflip") {
             c.vflip = vf;
         }
+        if let Some(t) = json_get_str(body, "tuning") {
+            c.tuning = t.trim().to_string();
+        }
+        if let Some(nm) = json_get_bool(body, "night_mode") {
+            c.night_mode = nm;
+        }
+        if let Some(awb) = json_get_str(body, "awb") {
+            c.awb = awb.trim().to_ascii_lowercase();
+        }
+        if let Some(ev) = json_get_f32(body, "ev") {
+            c.ev = ev.clamp(-4.0, 4.0);
+        }
     });
 }
 
@@ -390,8 +402,8 @@ fn build_status_json(state: &AppState) -> String {
 
     format!(
         "{{\"servo\":{{\"pan\":{:.1},\"tilt\":{:.1},\"target_pan\":{:.1},\"target_tilt\":{:.1},\"moving\":{},\"engaged\":{},\"hardware_pwm\":{},\"pan_min\":{:.0},\"pan_max\":{:.0},\"tilt_min\":{:.0},\"tilt_max\":{:.0}}},\
-        \"camera\":{{\"mode\":\"{}\",\"width\":{},\"height\":{},\"fps\":{},\"bitrate\":{},\"quality\":{},\"rotation\":{},\"hflip\":{},\"vflip\":{},\"running\":{},\"frames\":{},\"last_error\":{},\"webrtc_port\":{},\"rtsp_port\":{},\"hls_port\":{},\"rtsp_path\":\"{}\"}},\
-        \"telemetry\":{{\"temp_c\":{:.1},\"mem_used_mb\":{},\"mem_total_mb\":{},\"uptime_s\":{},\"wifi_rssi_dbm\":{}}}}}",
+        \"camera\":{{\"mode\":\"{}\",\"width\":{},\"height\":{},\"fps\":{},\"bitrate\":{},\"quality\":{},\"rotation\":{},\"hflip\":{},\"vflip\":{},\"tuning\":\"{}\",\"night_mode\":{},\"awb\":\"{}\",\"ev\":{:.2},\"running\":{},\"frames\":{},\"last_error\":{},\"webrtc_port\":{},\"rtsp_port\":{},\"hls_port\":{},\"rtsp_path\":\"{}\"}},\
+        \"telemetry\":{{\"hostname\":\"{}\",\"temp_c\":{:.1},\"mem_used_mb\":{},\"mem_total_mb\":{},\"uptime_s\":{},\"wifi_rssi_dbm\":{}}}}}",
         s.pan_deg,
         s.tilt_deg,
         s.target_pan,
@@ -412,6 +424,10 @@ fn build_status_json(state: &AppState) -> String {
         c.rotation,
         c.hflip,
         c.vflip,
+        escape_json(&c.tuning),
+        c.night_mode,
+        escape_json(&c.awb),
+        c.ev,
         state.camera.is_running(),
         state.camera.frame_count(),
         last_error_json,
@@ -419,6 +435,7 @@ fn build_status_json(state: &AppState) -> String {
         state.cfg.rtsp_port,
         state.cfg.hls_port,
         state.cfg.rtsp_path,
+        escape_json(&t.hostname),
         t.temp_c,
         t.mem_used_mb,
         t.mem_total_mb,

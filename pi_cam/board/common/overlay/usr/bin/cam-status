@@ -1,7 +1,13 @@
 #!/bin/sh
 
+MODEL="Raspberry Pi"
+if [ -r /proc/device-tree/model ]; then
+    MODEL=$(tr -d '\0' < /proc/device-tree/model)
+fi
+
 echo "============================================"
-echo " Pi Zero 2 W Camera & Pan-Tilt Health Check"
+echo " Pi Camera & Pan-Tilt Health Check"
+echo " Board     : ${MODEL}"
 echo "============================================"
 
 if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
@@ -12,6 +18,12 @@ fi
 echo "Uptime     : $(uptime)"
 echo "Memory     : $(free -m | awk '/Mem:/ {print $3 " MB used / " $2 " MB total"}')"
 
+ETH_IP=""
+if [ -d /sys/class/net/eth0 ]; then
+    ETH_IP=$(ip -4 addr show eth0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)
+    echo "eth0 IP    : ${ETH_IP:-none}"
+fi
+
 WLAN_IFACE="wlan0"
 if [ ! -d /sys/class/net/wlan0 ]; then
     for w in /sys/class/net/*/wireless; do
@@ -19,8 +31,8 @@ if [ ! -d /sys/class/net/wlan0 ]; then
     done
 fi
 
-IP=$(ip -4 addr show "$WLAN_IFACE" 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)
-echo "${WLAN_IFACE} IP   : ${IP:-none}"
+WLAN_IP=$(ip -4 addr show "$WLAN_IFACE" 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)
+echo "${WLAN_IFACE} IP   : ${WLAN_IP:-none}"
 iw dev "$WLAN_IFACE" link 2>/dev/null | grep -E "SSID|signal|tx bitrate" || true
 
 echo ""
@@ -35,6 +47,7 @@ pidof mediamtx >/dev/null 2>&1 && echo "mediamtx   : RUNNING" || echo "mediamtx 
 pidof pi-cam-ctrl >/dev/null 2>&1 && echo "pi-cam-ctrl: RUNNING" || echo "pi-cam-ctrl: STOPPED"
 pidof rpicam-vid >/dev/null 2>&1 && echo "rpicam-vid : RUNNING" || (pidof libcamera-vid >/dev/null 2>&1 && echo "libcamera-vid: RUNNING" || echo "camera-vid : STOPPED")
 
+IP="${ETH_IP:-$WLAN_IP}"
 if [ -n "$IP" ]; then
     echo ""
     echo "--- Endpoints ---"

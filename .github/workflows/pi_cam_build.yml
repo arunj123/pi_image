@@ -1,4 +1,4 @@
-name: Buildroot Pi Zero 2W Camera Image Build
+name: Buildroot Pi Camera Image Build
 
 on:
   push:
@@ -14,6 +14,16 @@ on:
       - 'scripts/build_pi_cam.sh'
       - '.github/workflows/pi_cam_build.yml'
   workflow_dispatch:
+    inputs:
+      board:
+        description: 'Target Raspberry Pi camera board(s) to build'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - pi0
+          - pi3
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,26 +39,97 @@ jobs:
 
       - name: Syntax Check Shell & Init Scripts
         run: |
-          sh -n pi_cam/board/pi0/post-build.sh
-          sh -n pi_cam/board/pi0/overlay/etc/init.d/S90network
+          sh -n pi_cam/board/common/post-build.sh
+          sh -n pi_cam/board/common/overlay/etc/init.d/S90network
+          sh -n pi_cam/board/common/overlay/etc/init.d/S95mediamtx
+          sh -n pi_cam/board/common/overlay/etc/init.d/S96pi_cam_ctrl
+          sh -n pi_cam/board/common/overlay/etc/init.d/S98ble_daemon
+          sh -n pi_cam/board/common/overlay/usr/share/udhcpc/default.script
+          sh -n pi_cam/board/common/overlay/usr/bin/cam-status
           sh -n pi_cam/board/pi0/overlay/etc/init.d/S91usbgadget
-          sh -n pi_cam/board/pi0/overlay/etc/init.d/S95mediamtx
-          sh -n pi_cam/board/pi0/overlay/etc/init.d/S96pi_cam_ctrl
-          sh -n pi_cam/board/pi0/overlay/etc/init.d/S98ble_daemon
-          sh -n pi_cam/board/pi0/overlay/usr/share/udhcpc/default.script
-          sh -n pi_cam/board/pi0/overlay/usr/bin/cam-status
-          bash -n pi_cam/board/pi0/post-image.sh
+          bash -n pi_cam/board/common/post-image.sh
           bash -n scripts/build_pi_cam.sh
 
       - name: Run pi_cam_ctrl Rust Unit Tests
         run: |
           cargo test --manifest-path pi_cam/package/pi_cam_ctrl/src/Cargo.toml
 
-  build-pi0-cam:
-    name: Build Pi Zero 2W Camera Image
-    needs: validate
+  changes:
+    name: Detect Target Camera Boards
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      has_builds: ${{ steps.set-matrix.outputs.has_builds }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            common:
+              - 'pi_cam/board/common/**'
+              - 'pi_cam/package/**'
+              - 'pi_cam/Config.in'
+              - 'pi_cam/external.*'
+              - 'scripts/build_pi_cam.sh'
+              - '.github/workflows/pi_cam_build.yml'
+            pi0:
+              - 'pi_cam/board/pi0/**'
+              - 'pi_cam/configs/raspberrypizero2w_cam_64_defconfig'
+            pi3:
+              - 'pi_cam/board/pi3/**'
+              - 'pi_cam/configs/raspberrypi3_cam_64_defconfig'
+
+      - name: Compute Build Matrix
+        id: set-matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BOARD: ${{ inputs.board }}
+          CHG_COMMON: ${{ steps.filter.outputs.common }}
+          CHG_PI0: ${{ steps.filter.outputs.pi0 }}
+          CHG_PI3: ${{ steps.filter.outputs.pi3 }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          boards = [
+              {"board": "pi0", "label": "Pi Zero 2 W", "defconfig": "raspberrypizero2w_cam_64_defconfig"},
+              {"board": "pi3", "label": "Pi 3 Model B+ (IR Cam)", "defconfig": "raspberrypi3_cam_64_defconfig"},
+          ]
+
+          if os.environ.get("EVENT_NAME") == "workflow_dispatch":
+              choice = os.environ.get("INPUT_BOARD", "all")
+              selected = boards if choice == "all" else [b for b in boards if b["board"] == choice]
+          else:
+              if os.environ.get("CHG_COMMON") == "true":
+                  selected = boards
+              else:
+                  selected = []
+                  if os.environ.get("CHG_PI0") == "true":
+                      selected.append(boards[0])
+                  if os.environ.get("CHG_PI3") == "true":
+                      selected.append(boards[1])
+
+          has_builds = "true" if selected else "false"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"matrix={json.dumps(selected)}\n")
+              f.write(f"has_builds={has_builds}\n")
+          PY
+
+  build:
+    name: Build (${{ matrix.board }}-cam)
+    needs: [validate, changes]
+    if: needs.changes.outputs.has_builds == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.matrix) }}
     steps:
       - name: Reclaim Runner Disk Space
         run: |
@@ -74,7 +155,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dl
-          key: br-cam-dl-2026.11-${{ hashFiles('pi_cam/configs/raspberrypizero2w_cam_64_defconfig', 'pi_cam/package/mediamtx/mediamtx.hash') }}
+          key: br-cam-dl-2026.11-${{ hashFiles('pi_cam/configs/*_defconfig', 'pi_cam/package/mediamtx/mediamtx.hash') }}
           restore-keys: |
             br-cam-dl-2026.11-
 
@@ -82,32 +163,34 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildroot-ccache
-          key: br-cam-ccache-2026.11-a53-${{ github.sha }}
+          key: br-cam-ccache-2026.11-a53-${{ matrix.board }}-${{ github.sha }}
           restore-keys: |
+            br-cam-ccache-2026.11-a53-${{ matrix.board }}-
             br-cam-ccache-2026.11-a53-
 
-      - name: Configure & Build pi0-cam
+      - name: Configure & Build ${{ matrix.board }}-cam
         env:
           CCACHE_COMPRESS: "1"
           CCACHE_MAXSIZE: "1500M"
         run: |
-          mkdir -p dl output/pi0-cam
+          OUT_DIR="$PWD/output/${{ matrix.board }}-cam"
+          mkdir -p dl "$OUT_DIR"
           make -C buildroot \
             BR2_EXTERNAL="$PWD/pi_cam" \
-            O="$PWD/output/pi0-cam" \
+            O="$OUT_DIR" \
             BR2_DL_DIR="$PWD/dl" \
-            raspberrypizero2w_cam_64_defconfig
+            ${{ matrix.defconfig }}
 
-          echo "BR2_CCACHE=y" >> output/pi0-cam/.config
+          echo "BR2_CCACHE=y" >> "${OUT_DIR}/.config"
           make -C buildroot \
             BR2_EXTERNAL="$PWD/pi_cam" \
-            O="$PWD/output/pi0-cam" \
+            O="$OUT_DIR" \
             BR2_DL_DIR="$PWD/dl" \
             olddefconfig
 
           # Guard against olddefconfig silently dropping critical packages
           for sym in BR2_PACKAGE_LIBCAMERA BR2_PACKAGE_LIBCAMERA_APPS BR2_PACKAGE_MEDIAMTX BR2_PACKAGE_PI_CAM_CTRL; do
-            if ! grep -q "^${sym}=y$" output/pi0-cam/.config; then
+            if ! grep -q "^${sym}=y$" "${OUT_DIR}/.config"; then
               echo "ERROR: ${sym} was dropped during olddefconfig!" >&2
               exit 1
             fi
@@ -115,12 +198,12 @@ jobs:
 
           make -C buildroot \
             BR2_EXTERNAL="$PWD/pi_cam" \
-            O="$PWD/output/pi0-cam" \
+            O="$OUT_DIR" \
             BR2_DL_DIR="$PWD/dl"
 
           # Verify camera capture binaries were installed into target rootfs
           for bin in rpicam-vid rpicam-hello mediamtx pi-cam-ctrl; do
-            if [ ! -x "output/pi0-cam/target/usr/bin/${bin}" ]; then
+            if [ ! -x "${OUT_DIR}/target/usr/bin/${bin}" ]; then
               echo "ERROR: /usr/bin/${bin} is missing from target rootfs!" >&2
               exit 1
             fi
@@ -128,22 +211,24 @@ jobs:
 
       - name: Package & Checksum SD Card Image
         run: |
-          cp output/pi0-cam/images/sdcard.img output/pi0-cam/images/pi0-cam-sdcard.img
-          xz -T0 -6 -kf output/pi0-cam/images/pi0-cam-sdcard.img
-          sha256sum output/pi0-cam/images/pi0-cam-sdcard.img output/pi0-cam/images/pi0-cam-sdcard.img.xz > output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+          IMG_DIR="output/${{ matrix.board }}-cam/images"
+          OUT_IMG="${IMG_DIR}/${{ matrix.board }}-cam-sdcard.img"
+          cp "${IMG_DIR}/sdcard.img" "${OUT_IMG}"
+          xz -T0 -6 -kf "${OUT_IMG}"
+          sha256sum "${OUT_IMG}" "${OUT_IMG}.xz" > "${OUT_IMG}.sha256"
           {
-            echo "### Pi Zero 2 W Camera & Pan-Tilt Image"
+            echo "### ${{ matrix.label }} Camera & Pan-Tilt Image"
             echo '```'
-            ls -lh output/pi0-cam/images/pi0-cam-sdcard.img*
-            cat output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+            ls -lh "${OUT_IMG}"*
+            cat "${OUT_IMG}.sha256"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload SD Card Image Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pi0-cam-sdcard-image
+          name: ${{ matrix.board }}-cam-sdcard-image
           path: |
-            output/pi0-cam/images/pi0-cam-sdcard.img.xz
-            output/pi0-cam/images/pi0-cam-sdcard.img.sha256
+            output/${{ matrix.board }}-cam/images/${{ matrix.board }}-cam-sdcard.img.xz
+            output/${{ matrix.board }}-cam/images/${{ matrix.board }}-cam-sdcard.img.sha256
           retention-days: 14
