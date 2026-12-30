@@ -8,7 +8,7 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 
 | Component | Path | Status |
 | :--- | :--- | :--- |
-| **Pi Zero 2 W Camera Enclosure CAD (v1 + v2)** | `cad/pi_cam_enclosure/` | Fixing critical/major findings from dual independent reviews |
+| **Pi Zero 2 W Camera Enclosure CAD (v1 + v2)** | `cad/pi_cam_enclosure/` | v2 review fixes + self-tap test coupon verified; ready for slicing/printing |
 | **Pi Zero 2 W Camera Hardware Docs** | `docs/PI_CAM_HARDWARE.md` | Adding OTG 5 V back-powering warning & wiring insulation notes |
 | **Buildroot `pi_cam` image** | `pi_cam/` | Existing image config (unchanged by CAD edits) |
 | **Buildroot `pi_gateway` image** | `pi_gateway/` | Existing image config (unchanged by CAD edits) |
@@ -60,9 +60,16 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 - [x] Visually inspected fresh renders (`shared_base_enclosure_iso/top`, `v1_cam_backplate_multiview`, `v1_lid_existing_gimbal_multiview`, `v2_lid_printed_pan_base_multiview`, `v2_pan_clamp`, `v2_pan_yoke_multiview`, `v2_tilt_camera_cradle_multiview`, `assembly_v2_preview/right`, `assembly_v2_section_front/iso`) via `read_file`
 - [x] Updated `cad/pi_cam_enclosure/README.md` with corrected BOM (`M2×8` v1 backplate, M3 washers head+nut, `M2×10` v2 tilt servo, `M2×8` clamp, `M2×6` pan horn arms), `±60°` initial pan limit & `150 mm` ribbon-behind-yoke note
 
+### Test Coupon & Cleanup Revision (Completed)
+- [x] Removed 6 tracked + 1 untracked redundant `.off` mesh exports from `cad/pi_cam_enclosure/stl/` and added `cad/pi_cam_enclosure/stl/*.off` to `.gitignore`
+- [x] Added parametric `cad/pi_cam_enclosure/test_pilot_coupon.scad` (`52 × 24 × 8 mm`, `$fn = 64`) referencing `params.scad` directly (`m2/m25/m3_tap` `6.0 mm` blind pilots with `0.4 mm` 45° chamfer + `m2/m25/m3_clear` through-holes, debossed `"T"`, `"C"`, `"2"`, `"2.5"`, `"3"` labels)
+- [x] Compiled `test_pilot_coupon.stl` via `openscad_build_and_render` — watertight & manifold (`boundary_half_edges=0`, `non_manifold_half_edges=0`): `300,284 B`, `9,710.2 mm³`, `6,004` tris, `4,007.7 mm²` surface area
+- [x] Visually inspected `renders/test_pilot_coupon.png`, `stl/test_pilot_coupon_top.png`, and `stl/test_pilot_coupon_multiview.png` via `read_file`
+- [x] Updated `cad/pi_cam_enclosure/README.md` (10 printable STLs total, all zero-support)
+
 ### Next Planned Hardware Steps
-- [ ] Verify physical measurements with calipers: existing nylon PTZ hole pitch (Version A) and SG90 clone boss/horn/cable exit (Version B)
-- [ ] Print 3-hole self-tap test coupon and chosen variant (recommend **PETG** for lids/gimbal/cradle, **TPU 95A** for kit)
+- [x] Verify physical measurements with calipers: existing nylon PTZ hole pitch (Version A, `32.5 × 31.5 mm` outer-to-outer) and SG90 clone base-to-spline height (`30.2 mm` — applied in `427f029`)
+- [ ] Print `stl/test_pilot_coupon.stl` self-tap test coupon and chosen variant (recommend **PETG** for lids/gimbal/cradle, **TPU 95A** for kit)
 - [ ] Insulate exposed copper strands on GPIO Pins 32/33 and underside pads; use USB data-only cable / 5 V blocker for PC OTG access
 - [ ] Test-fit hardware and confirm live WebRTC/MJPEG + servo pan/tilt limits
 
@@ -80,6 +87,6 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 
 ## Cross-Session Handover Notes
 
-- Baseline CAD commit: `d33742919105d4954f94c58b17c300e30e3acef7`.
-- Pre-fix review snapshot lives outside `pi_image/` at `../review_packages/pi_cam_enclosure_review/` (left untouched intentionally).
-- Verified revision commit hash and STL metrics will be recorded here upon completion of compilation and visual inspection.
+- Verified CAD commits: baseline `d33742919105d4954f94c58b17c300e30e3acef7`, Rev 2 fixes `a37d7cffe48d539f5cb77e60f4d70bdd65109fd3`, Rev 3 measured-dimension fixes `427f029827069ed54d719337280d4f12289a900c` (plus test-coupon / `.off` cleanup commit on top).
+- New calibration coupon: `cad/pi_cam_enclosure/stl/test_pilot_coupon.stl` (`300,284 B`, `9,710.2 mm³`, `6,004` tris, watertight & manifold, `0` boundary/non-manifold edges).
+- Review packages live outside `pi_image/` at `../review_packages/pi_cam_enclosure_review/`, `../review_packages/pi_cam_enclosure_review_v2/`, and `../review_packages/pi_cam_enclosure_review_v3/` (left untouched / self-contained).

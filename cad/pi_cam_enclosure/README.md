@@ -1,6 +1,6 @@
 # Pi Zero 2 W Camera Enclosure & Pan-Tilt Gimbal CAD (PETG / PLA + TPU)
 
-Parametric **OpenSCAD 2021.01+** 3D-printable enclosure and two interchangeable pan-tilt gimbal options for the **Raspberry Pi Zero 2 W + OV5647 Rev 1.3** camera rig, tuned for the **Anycubic Kobra 3 V2** (`0.4 mm` nozzle, `0.20 mm` layer height). **All 9 printable parts print flat with zero supports.**
+Parametric **OpenSCAD 2021.01+** 3D-printable enclosure and two interchangeable pan-tilt gimbal options for the **Raspberry Pi Zero 2 W + OV5647 Rev 1.3** camera rig, tuned for the **Anycubic Kobra 3 V2** (`0.4 mm` nozzle, `0.20 mm` layer height). **All 9 enclosure/gimbal parts plus the optional calibration coupon (10 printable STLs total) print flat with zero supports.**
 
 Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upward `1.2 mm` alignment rim), cooling fan integration, rounded-rectangle exposed ports (including Mini-HDMI & deep microSD relief), no-desolder rear power U-notch & open rear lid servo slot, TPU accessories, and PCB-clamping camera front bezel** — swap just the lid and gimbal parts to switch between them.
 
@@ -34,6 +34,7 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 | [`stl/shared_base_enclosure.stl`](stl/shared_base_enclosure.stl) | **PETG** *(or PLA)* | 1 | Flat on bottom (`z = 0`) | **None** | Upward `1.2 mm` rim, rounded ports, U-notch, shrouded keyholes, captive ¼"-20 boss, zip-tie bridge |
 | [`stl/shared_tpu_accessories.stl`](stl/shared_tpu_accessories.stl) | **TPU 95A** | 1 | Flat on build plate | **None** | 4× press-fit feet + 1× U-shaped split grommet (`45°` bead) + 1× 30 mm fan gasket |
 | [`stl/v1_cam_bezel.stl`](stl/v1_cam_bezel.stl) | **PETG** *(or PLA)* | 1 | Front face down (`z = 0`) | **None** | Shared shroud for `OV5647` Rev 1.3 with 4× internal `Ø4.8 mm` M2 PCB-clamping sleeves (`1.75 mm` walls) |
+| [`stl/test_pilot_coupon.stl`](stl/test_pilot_coupon.stl) | **PETG** *(or PLA)* | 1 *(optional)* | Flat (`z = 0`) | **None** | `52 × 24 × 8 mm` calibration strip: M2/M2.5/M3 `6 mm` blind tap pilots (`1.70 / 2.20 / 2.65 mm`, `0.4 mm` chamfer) + clearance through-holes (`2.30 / 2.80 / 3.30 mm`) |
 
 ### Version A — Reuse Existing Nylon Pan-Tilt Bracket (`37.2 × 33.1 mm` base, `38.6 × 35.7 mm` tilt plate)
 | STL File | Material | Qty | Orientation | Supports | Notes |
@@ -94,7 +95,7 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 
 ## Pre-Print Caliper & Test Checks
 
-1. **Self-tap test coupon:** Pilot diameters are tightened to `m2_tap = 1.70 mm`, `m25_tap = 2.20 mm`, `m3_tap = 2.65 mm`. Print a quick 3-hole test strip in your chosen filament to confirm crisp thread bite before printing the full housing.
+1. **Self-tap test coupon:** Pilot diameters are tightened to `m2_tap = 1.70 mm`, `m25_tap = 2.20 mm`, `m3_tap = 2.65 mm`. Print [`stl/test_pilot_coupon.stl`](stl/test_pilot_coupon.stl) (includes both `6 mm` blind tap pilots with `0.4 mm` lead-in chamfers and `2.30 / 2.80 / 3.30 mm` clearance through-holes) in your chosen filament to confirm crisp thread bite before printing the full housing.
 2. **Version A bracket pitch:** Lid slots are matched to your measured `32.5 × 31.5 mm` outer-to-outer (`~29.5 × 28.5 mm` center-to-center) holes (`26.6..32.6` X × `25.8..30.2` Y for M3; use flat washers under both heads and nuts).
 3. **Version B SG90 stackup:** Updated to your measured **`30.2 mm`** servo base-to-spline height (`sg90_boss_h = 4.8 mm`, `sg90_spline_h = 2.9 mm`). If your fitted white pan horn sits taller than `~8 mm` above the blue case top, adjust `v2_thrust_top_z` accordingly.
 
