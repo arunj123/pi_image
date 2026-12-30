@@ -137,29 +137,34 @@ cam_csi_depth   = 3.8;
 // --- SG90 Micro Servo ---
 sg90_body_l     = 22.8;
 sg90_body_w     = 12.2;
-sg90_body_h     = 22.5;
+sg90_body_h     = 23.5;                 // measured blue case height (was 22.5)
 sg90_flange_l   = 32.2;
 sg90_flange_t   = 2.5;
-sg90_flange_z   = 16.0;                 // bottom of body to underside of flange
+sg90_flange_z   = 17.0;                 // 23.5 - 6.5 lower body to flange underside
 sg90_pitch      = 27.5;                 // mounting screw center-to-center
 sg90_shaft_off  = 6.0;                  // shaft center from front end of body
 sg90_center_off = sg90_body_l/2 - sg90_shaft_off; // 5.4 mm offset from shaft to body center
 sg90_boss_d     = 12.0;                 // cylindrical gear boss diameter (~11.8 mm nom.)
-sg90_boss_h     = 4.8;                  // measured: 30.2 - 22.5 - 2.9 = 4.8 mm blue boss height
-sg90_spline_h   = 2.9;                  // measured: 2.8-3.0 mm white spline height (total 30.2 mm)
+sg90_boss_h     = 4.3;                  // measured blue boss height (was 4.8)
+sg90_spline_h   = 2.9;                  // bare white spline height above boss
+sg90_horn_h     = 9.0;                  // measured flat blue case top -> fitted white horn top (T = 32.1 mm)
 sg90_horn_hub_d = 7.6;
 sg90_horn_arm_w = 5.6;
 sg90_horn_t     = 2.0;
 
 // --- Version B: Printed Pan-Tilt Mechanism Parameters ---
-v2_turret_base_z = 22.3;                // lid_t(2.8) + 2.0 floor + 17.5 pocket (1.5 mm clear under SG90)
-v2_gear_top_z    = v2_turret_base_z + (sg90_body_h - sg90_flange_z); // 28.8 mm (top of SG90 case)
-v2_thrust_top_z  = v2_gear_top_z + sg90_boss_h + 1.2;                // 34.8 mm (clears 33.6 blue boss by 1.2 mm!)
-v2_yoke_inner_l  = 18.0;                // left upright inner face at x = -18.0 mm
-v2_yoke_inner_r  = 21.5;                // right upright inner face at x = +21.5 mm (1.2 mm clear of 4.8 boss!)
-v2_yoke_wall     = 4.0;                 // upright wall thickness
-v2_yoke_base_t   = 6.5;                 // yoke floor (3.2 horn pocket + 3.3 deck, open Ø6.4 center)
-v2_tilt_axis_z   = 30.0;                // tilt axis height above yoke bottom (24.0 mm above floor)
+v2_turret_base_z     = 22.8;            // lid_t(2.8) + 2.0 floor + 18.0 pocket (1.0 mm clear under 17.0 body)
+v2_gear_top_z        = v2_turret_base_z + (sg90_body_h - sg90_flange_z); // 29.3 mm (top of SG90 case)
+v2_thrust_top_z      = max(v2_gear_top_z + sg90_boss_h + 1.0, v2_gear_top_z + sg90_horn_h - 3.0); // 35.3 mm (1.7 mm over boss; 0.2 mm over H=9.0 horn)
+v2_clamp_hole_y      = 7.7;             // clears ±6.1 mm SG90 flange by 0.6 mm per side
+v2_clamp_len         = 21.0;            // 1.65 mm end walls past m2_clear at ±7.7 mm
+v2_yoke_inner_l      = 18.0;            // left upright inner face at x = -18.0 mm
+v2_yoke_inner_r      = 14.2 + sg90_horn_h; // 23.2 mm (0.2 mm horn cap clear in cradle recess; 3.4 mm boss clear)
+v2_yoke_wall         = 4.0;             // upright wall thickness
+v2_yoke_base_t       = 6.5;             // yoke floor (3.2 horn pocket + 3.3 deck, open Ø6.4 center)
+v2_pan_horn_hole_x   = 10.5;            // center of X-slots for 6-hole 2-arm white horn
+v2_pan_horn_slot_len = 4.3;             // 9.5..11.5 mm center-to-center (±1.0 mm adjust, no drilling)
+v2_tilt_axis_z       = 30.0;            // tilt axis height above yoke bottom (23.5 mm above floor)
 v2_cradle_w      = 31.0;                // outer cradle width (±15.5, 2.75 mm side walls)
 v2_cradle_h      = 28.0;                // outer cradle height (±14.0)
 v2_cradle_back_t = 7.5;                 // solid back wall enclosing pivot bore & horn arm lock

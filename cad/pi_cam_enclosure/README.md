@@ -45,9 +45,9 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 ### Version B — Fully 3D-Printed Dual-Supported Pan-Tilt (Reuses SG90 Servos & White Horns)
 | STL File | Material | Qty | Orientation | Supports | Notes |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| [`stl/v2_lid_printed_pan_base.stl`](stl/v2_lid_printed_pan_base.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | SG90 pan turret (full-height `-X` open cable slot) + raised `34.8 mm` thrust arches clearing measured `4.8 mm` blue boss |
-| [`stl/v2_pan_clamp.stl`](stl/v2_pan_clamp.stl) | **PETG** | 1 | Flat (`z = 0`) | **None** | `4.4 × 18.5 × 2.5 mm` strap straddling the `-X` open cable slot (`2× M2` at `y = ±6.5 mm`) |
-| [`stl/v2_pan_yoke.stl`](stl/v2_pan_yoke.stl) | **PETG** | 1 | Flat on yoke base (`z = 0`) | **None** | `6.5 mm` base, `3.2 mm` horn pocket (`4.0 mm` hub), open `Ø6.4 mm` stock-screw hole, `2× M2` horn-arm clamp holes, Tilt SG90 tail rearward (`+Y`) |
+| [`stl/v2_lid_printed_pan_base.stl`](stl/v2_lid_printed_pan_base.stl) | **PETG** | 1 | Flat underside down (`z = 0`) | **None** | SG90 pan turret (full-height `-X` open cable slot, `±7.7 mm` clamp pilots) + `35.3 mm` thrust arches clearing measured `23.5 mm` case / `4.3 mm` boss / `H = 9.0 mm` horn |
+| [`stl/v2_pan_clamp.stl`](stl/v2_pan_clamp.stl) | **PETG** | 1 | Flat (`z = 0`) | **None** | `4.4 × 21.0 × 2.5 mm` strap straddling the `-X` open cable slot (`2× M2` at `y = ±7.7 mm`, clears `±6.1 mm` flange) |
+| [`stl/v2_pan_yoke.stl`](stl/v2_pan_yoke.stl) | **PETG** | 1 | Flat on yoke base (`z = 0`) | **None** | `6.5 mm` base, `3.2 mm` horn pocket (`4.0 mm` hub), open `Ø6.4 mm` stock-screw hole, `4.3 × 2.3 mm` X-slots at `±10.5 mm` (6-hole horn), `inner_r = 23.2 mm` for `H = 9.0 mm` |
 | [`stl/v2_tilt_camera_cradle.stl`](stl/v2_tilt_camera_cradle.stl) | **PETG** | 1 | Back face down (`z = 0`) | **None** | Solid `7.5 mm` back wall enclosing left M3 pivot, true `5.7 mm` M2 camera pilots, `1.3 mm` rim under horn hub, M2 horn-arm lock |
 
 *(Reference assembly & section renders/STLs are saved under `stl/assembly_*.stl` and `renders/` — do **not** print `assembly_*` files.)*
@@ -84,8 +84,8 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 
 ### Version B Only
 - **1× M2 × 6 mm** self-tapping / SG90 mounting screw — secure Pan SG90 `+X` shaft-end ear into lid turret
-- **2× M2 × 8 mm** self-tapping screws — fasten `v2_pan_clamp` across the `-X` open cable slot (`y = ±6.5 mm`)
-- **2× M2 × 6 mm** pan-head screws — bolt `v2_pan_yoke` rigidly onto the white pan horn arms (`x = ±10.5 mm`)
+- **2× M2 × 8–10 mm** self-tapping screws — fasten `v2_pan_clamp` across the `-X` open cable slot at `y = ±7.7 mm` (`M2 × 10 mm` recommended for deeper `5 mm` thread bite)
+- **2× M2 × 6 mm** pan-head screws — bolt `v2_pan_yoke` rigidly onto the 6-hole 2-arm white pan horn via the `±9.5..11.5 mm` X-slots (`4.3 × 2.3 mm`, no drilling needed)
 - **2× M2 × 10 mm** machine screws + nuts — bolt Tilt SG90 flange to right upright *(M2×8 ends almost flush with the nut)*
 - **1× M3 × 8–10 mm** pan-head screw — left passive pivot axle through `v2_pan_yoke` into `v2_tilt_camera_cradle`
 - **1× M2 × 5–6 mm** self-tapping screw — locks the Tilt SG90 trimmed single-arm horn into the right face of `v2_tilt_camera_cradle`
@@ -95,9 +95,9 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 
 ## Pre-Print Caliper & Test Checks
 
-1. **Self-tap test coupon:** Pilot diameters are tightened to `m2_tap = 1.70 mm`, `m25_tap = 2.20 mm`, `m3_tap = 2.65 mm`. Print [`stl/test_pilot_coupon.stl`](stl/test_pilot_coupon.stl) (includes both `6 mm` blind tap pilots with `0.4 mm` lead-in chamfers and `2.30 / 2.80 / 3.30 mm` clearance through-holes) in your chosen filament to confirm crisp thread bite before printing the full housing.
+1. **Self-tap test coupon:** Pilot diameters are tightened to `m2_tap = 1.70 mm`, `m25_tap = 2.20 mm`, `m3_tap = 2.65 mm`. Print [`stl/test_pilot_coupon.stl`](stl/test_pilot_coupon.stl) (includes both `6 mm` blind tap pilots with `0.4 mm` lead-in chamfers and `2.30 / 2.80 / 3.30 mm` clearance through-holes) in your chosen filament to confirm crisp thread bite before printing the full housing. *(Tip: the camera screws thread into `4.8 mm` posts which split more easily than the solid coupon — if M2 feels tight, bump `m2_tap` to `1.75 mm` and recompile.)*
 2. **Version A bracket pitch:** Lid slots are matched to your measured `32.5 × 31.5 mm` outer-to-outer (`~29.5 × 28.5 mm` center-to-center) holes (`26.6..32.6` X × `25.8..30.2` Y for M3; use flat washers under both heads and nuts).
-3. **Version B SG90 stackup:** Updated to your measured **`30.2 mm`** servo base-to-spline height (`sg90_boss_h = 4.8 mm`, `sg90_spline_h = 2.9 mm`). If your fitted white pan horn sits taller than `~8 mm` above the blue case top, adjust `v2_thrust_top_z` accordingly.
+3. **Version B SG90 stackup (finalized):** Updated to your caliper measurements — **`23.5 mm`** blue case height, **`4.3 mm`** blue gear boss, **`H = 9.0 mm`** flat case top to fitted white horn top, and **`T = 32.1 mm`** overall (`v2_turret_base_z = 22.8 mm`, `v2_thrust_top_z = 35.3 mm`, `v2_yoke_inner_r = 23.2 mm`). Clamp holes sit at `y = ±7.7 mm` (`21.0 mm` strap) cleanly clear of the `±6.1 mm` SG90 flange, and pan horn X-slots span `±9.5..11.5 mm` to match the 6-hole 2-arm white horn.
 
 ---
 
@@ -110,8 +110,8 @@ Both versions share the **same `100.0 × 60.0 × 31.2 mm` base housing (with upw
 5. **Version A camera mount:** Bolt `v1_cam_backplate` to the nylon tilt plate (`22 mm` pattern) FIRST, then clamp the `OV5647` PCB + `v1_cam_bezel` using 4× `M2 × 12 mm` countersunk screws.
 6. **Version B pan/tilt assembly & ribbon sweep check:**
    - Center both SG90s electrically (`90°` / `1500 µs`) before locking horns.
-   - Drop the pre-soldered Pan SG90 straight down into the lid turret with its tail cable sliding freely down the full-height **`-X` open slot**. Secure the `+X` ear (`1× M2 × 6 mm`) and bolt `v2_pan_clamp` across the `-X` slot (`2× M2 × 8 mm`).
-   - Seat the trimmed white pan horn into the `3.2 mm` deep `v2_pan_yoke` underside pocket, drive the **stock short horn screw** straight down through the open `Ø6.4 mm` center hole, and lock the horn arms with `2× M2 × 6 mm` screws at `±10.5 mm`.
+   - Drop the pre-soldered Pan SG90 straight down into the lid turret with its tail cable sliding freely down the full-height **`-X` open slot**. Secure the `+X` ear (`1× M2 × 6 mm`) and bolt `v2_pan_clamp` across the `-X` slot (`2× M2 × 8–10 mm` at `y = ±7.7 mm`).
+   - Seat the trimmed white pan horn into the `3.2 mm` deep `v2_pan_yoke` underside pocket, drive the **stock short horn screw** straight down through the open `Ø6.4 mm` center hole, and lock the 6-hole horn arms with `2× M2 × 6 mm` screws through the `±9.5..11.5 mm` X-slots.
    - Bolt the Tilt SG90 to the **outer** face of the right upright (`2× M2 × 10 mm` + nuts) with its **body tail pointing rearward (`+Y`)**. Press the trimmed single-arm horn into the right outer recess of `v2_tilt_camera_cradle`, secure its locking M2 screw at `(y = +9.5)`, engage the spline inside the trapped cradle, and install the left M3 passive pivot screw snug (pivoting freely).
    - **Ribbon sweep check:** Because the camera end of the `150 mm` FPC ribbon (`~16 mm` wide) is wider than the `10 mm` yoke scallop, route the ribbon **behind the yoke**, test with a `150 mm` paper strip first, and start with a **`±60°` pan limit** before attempting wider sweeps.
 
@@ -124,6 +124,7 @@ All master parameters live in [`params.scad`](params.scad):
 - `m2_tap` (`1.70`), `m25_tap` (`2.20`), `m3_tap` (`2.65`), `tol` (`0.25`)
 - `keyhole_xs` (`[21.0, 79.0]`), `pwr_grom_x` (`82.0`), `pwr_notch_bot_z` (`14.0`)
 - `v1_base_w` (`37.2`), `v1_base_d` (`33.1`), `v1_tilt_w` (`38.6`), `v1_tilt_h` (`35.7`), `v1_tilt_pitch` (`22.0`)
-- `v2_turret_base_z` (`22.3`), `sg90_boss_h` (`4.8`), `sg90_spline_h` (`2.9`), `v2_thrust_top_z` (`34.8`), `v2_yoke_base_t` (`6.5`), `v2_yoke_inner_l` (`18.0`), `v2_yoke_inner_r` (`21.5`), `v2_cradle_back_t` (`7.5`)
+- `sg90_body_h` (`23.5`), `sg90_flange_z` (`17.0`), `sg90_boss_h` (`4.3`), `sg90_spline_h` (`2.9`), `sg90_horn_h` (`9.0`)
+- `v2_turret_base_z` (`22.8`), `v2_thrust_top_z` (`35.3`), `v2_clamp_hole_y` (`7.7`), `v2_clamp_len` (`21.0`), `v2_yoke_base_t` (`6.5`), `v2_yoke_inner_l` (`18.0`), `v2_yoke_inner_r` (`23.2`), `v2_pan_horn_hole_x` (`10.5`), `v2_pan_horn_slot_len` (`4.3`), `v2_cradle_back_t` (`7.5`)
 
 After editing, recompile any `.scad` file in OpenSCAD (`F6` → Export STL) or via `openscad_build_and_render`.

@@ -8,7 +8,7 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 
 | Component | Path | Status |
 | :--- | :--- | :--- |
-| **Pi Zero 2 W Camera Enclosure CAD (v1 + v2)** | `cad/pi_cam_enclosure/` | v2 review fixes + self-tap test coupon verified; ready for slicing/printing |
+| **Pi Zero 2 W Camera Enclosure CAD (v1 + v2)** | `cad/pi_cam_enclosure/` | All Version A + Version B STLs verified & cleared to print |
 | **Pi Zero 2 W Camera Hardware Docs** | `docs/PI_CAM_HARDWARE.md` | Adding OTG 5 V back-powering warning & wiring insulation notes |
 | **Buildroot `pi_cam` image** | `pi_cam/` | Existing image config (unchanged by CAD edits) |
 | **Buildroot `pi_gateway` image** | `pi_gateway/` | Existing image config (unchanged by CAD edits) |
@@ -67,8 +67,22 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 - [x] Visually inspected `renders/test_pilot_coupon.png`, `stl/test_pilot_coupon_top.png`, and `stl/test_pilot_coupon_multiview.png` via `read_file`
 - [x] Updated `cad/pi_cam_enclosure/README.md` (10 printable STLs total, all zero-support)
 
+### Review-Fix v3 / Version B Finalization (Completed — Measured `T = 32.1`, `H = 9.0`, `case = 23.5`, `boss = 4.3`)
+- [x] `params.scad`: applied final SG90 caliper values (`sg90_body_h = 23.5`, `sg90_flange_z = 17.0`, `sg90_boss_h = 4.3`, `sg90_horn_h = 9.0`); set `v2_turret_base_z = 22.8`, `v2_gear_top_z = 29.3`, `v2_thrust_top_z = max(v2_gear_top_z + sg90_boss_h + 1.0, v2_gear_top_z + sg90_horn_h - 3.0)` (`35.3 mm`), `v2_yoke_inner_r = 14.2 + sg90_horn_h` (`23.2 mm`), `v2_clamp_hole_y = 7.7`, `v2_clamp_len = 21.0`, `v2_pan_horn_hole_x = 10.5`, `v2_pan_horn_slot_len = 4.3`
+- [x] `v2_lid_printed_pan_base.scad` & `v2_pan_clamp.scad`: moved `-X` clamp screws from `±6.5` to `±7.7 mm` (`0.6 mm` clear outside `±6.1 mm` SG90 flange, `5.45 mm` solid turret wall) and lengthened strap from `18.5` to `21.0 mm`
+- [x] `v2_pan_yoke.scad`: widened right upright to `x = +23.2..+27.2 mm` (`0.2 mm` horn cap clearance in cradle recess, `3.4 mm` boss clearance) and converted `±10.5 mm` circular arm holes to `4.3 × 2.3 mm` X-slots (`±9.5..11.5 mm` for 6-hole 2-arm white horn, zero drilling)
+- [x] `assembly_v2_preview.scad`: updated comments (`yoke_z = 64.0 mm`)
+- [x] Recompiled all 5 affected STLs via `openscad_build_and_render` (all watertight & manifold, `0` boundary/non-manifold edges):
+  - `v2_lid_printed_pan_base.stl`: `219,084 B`, `30,901.7 mm³`, `4,380` tris (`z_max = 35.3 mm`)
+  - `v2_pan_clamp.stl`: `22,684 B`, `207.2 mm³`, `452` tris (`4.4 × 21.0 × 2.5 mm`)
+  - `v2_pan_yoke.stl`: `94,484 B`, `13,132.2 mm³`, `1,888` tris (`x_max = 27.2 mm`)
+  - `assembly_v2_preview.stl`: `1,133,884 B`, `118,600.8 mm³`, `22,676` tris
+  - `assembly_v2_section.stl`: `742,984 B`, `83,895.3 mm³`, `14,858` tris
+- [x] Visually inspected fresh renders (`v2_lid_printed_pan_base_top/multiview`, `v2_pan_clamp_top`, `v2_pan_yoke_top/multiview`, `assembly_v2_preview`, `assembly_v2_section`, `assembly_v2_section_front`) via `read_file`
+- [x] Updated `cad/pi_cam_enclosure/README.md` (measured SG90 stackup, `M2 × 8–10 mm` clamp screws, `m2_tap = 1.75 mm` splitting tip, 6-hole horn X-slots)
+
 ### Next Planned Hardware Steps
-- [x] Verify physical measurements with calipers: existing nylon PTZ hole pitch (Version A, `32.5 × 31.5 mm` outer-to-outer) and SG90 clone base-to-spline height (`30.2 mm` — applied in `427f029`)
+- [x] Verify physical measurements with calipers: existing nylon PTZ hole pitch (`32.5 × 31.5 mm` outer-to-outer), SG90 case height (`23.5 mm`), boss (`4.3 mm`), fitted horn `H = 9.0 mm` / `T = 32.1 mm` — all applied
 - [ ] Print `stl/test_pilot_coupon.stl` self-tap test coupon and chosen variant (recommend **PETG** for lids/gimbal/cradle, **TPU 95A** for kit)
 - [ ] Insulate exposed copper strands on GPIO Pins 32/33 and underside pads; use USB data-only cable / 5 V blocker for PC OTG access
 - [ ] Test-fit hardware and confirm live WebRTC/MJPEG + servo pan/tilt limits
@@ -87,6 +101,5 @@ Central progress tracker, architecture status, technical decisions, and cross-se
 
 ## Cross-Session Handover Notes
 
-- Verified CAD commits: baseline `d33742919105d4954f94c58b17c300e30e3acef7`, Rev 2 fixes `a37d7cffe48d539f5cb77e60f4d70bdd65109fd3`, Rev 3 measured-dimension fixes `427f029827069ed54d719337280d4f12289a900c` (plus test-coupon / `.off` cleanup commit on top).
-- New calibration coupon: `cad/pi_cam_enclosure/stl/test_pilot_coupon.stl` (`300,284 B`, `9,710.2 mm³`, `6,004` tris, watertight & manifold, `0` boundary/non-manifold edges).
-- Review packages live outside `pi_image/` at `../review_packages/pi_cam_enclosure_review/`, `../review_packages/pi_cam_enclosure_review_v2/`, and `../review_packages/pi_cam_enclosure_review_v3/` (left untouched / self-contained).
+- Verified CAD commits: baseline `d33742919105d4954f94c58b17c300e30e3acef7`, Rev 2 fixes `a37d7cffe48d539f5cb77e60f4d70bdd65109fd3`, Rev 3 measured-dimension fixes `427f029827069ed54d719337280d4f12289a900c`, coupon + `.off` cleanup `58221d6d5c375bd813dc98a1561bfcddfafc1cc5` (plus Version B finalization commit on top).
+- Review packages live outside `pi_image/` at `../review_packages/pi_cam_enclosure_review/`, `pi_cam_enclosure_review_v2/`, `pi_cam_enclosure_review_v3/`, and `pi_cam_enclosure_review_v4/` (flat-root zip).

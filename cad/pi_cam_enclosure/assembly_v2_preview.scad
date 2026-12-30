@@ -13,7 +13,7 @@ use <v2_tilt_camera_cradle.scad>
 use <v1_cam_bezel.scad>
 
 module assembly_v2() {
-    yoke_z = base_h + v2_thrust_top_z + 0.3; // 63.5 mm (clears 30.2 mm SG90 blue boss by 1.2 mm!)
+    yoke_z = base_h + v2_thrust_top_z + 0.3; // 64.0 mm (clears 4.3 mm blue boss by 1.7 mm; fits H=9.0 mm horn!)
 
     // Base housing (PETG / PLA)
     color([0.22, 0.24, 0.28]) shared_base_enclosure();
@@ -50,8 +50,8 @@ module assembly_v2() {
     translate([gimbal_cx, gimbal_cy, yoke_z])
         v2_pan_yoke();
 
-    // Tilt SG90 dummy mounted honestly on OUTER face of right upright (x = +25.5..+28.0 flange)
-    // Shaft faces -X into cradle (4.8 mm boss clears cradle by 1.2 mm!), body tail points REARWARD (+Y)!
+    // Tilt SG90 dummy mounted honestly on OUTER face of right upright (x = +27.2..+29.7 flange)
+    // Shaft faces -X into cradle (4.3 mm boss clears cradle by 3.4 mm; H=9.0 horn clears recess floor by 0.2 mm), body tail +Y!
     translate([gimbal_cx + v2_yoke_inner_r + v2_yoke_wall + sg90_flange_t, gimbal_cy, yoke_z + v2_tilt_axis_z])
         rotate([0, -90, 0])
             rotate([0, 0, -90])

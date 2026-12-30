@@ -1,12 +1,12 @@
 // ============================================================================
 // v2_pan_yoke.scad — Version B Dual-Supported U-Shaped Pan Yoke (PETG / PLA)
 // Reuses standard SG90 white horn in a 3.2 mm deep underside pocket (clears
-// measured 30.2 mm base-to-spline SG90 cleanly on 34.8 mm thrust arches!).
+// measured 23.5 mm case / 4.3 mm boss / H = 9.0 mm horn on 35.3 mm arches!).
 // Open Ø6.4 mm center hole lets the stock short SG90 horn screw reach directly
-// into the spline (no sacrificial bridge); 2x M2x6 clamping screws at ±10.5 mm
-// bolt the yoke rigidly to the white horn arms.
-// Right upright shifted +3.5 mm outward (x = +21.5..+25.5); Tilt SG90 body tail
-// points REARWARD (+Y). Print flat on yoke base (z = 0). No supports required.
+// into the spline (no sacrificial bridge); 2x M2x6 clamping screws in short
+// ±9.5..11.5 mm X-slots match 6-hole 2-arm white horns with zero drilling.
+// Right upright at x = +23.2..+27.2 mm (inner_r = 14.2 + 9.0 = 23.2 mm); Tilt
+// SG90 body tail points REARWARD (+Y). Print flat on z = 0. No supports.
 // ============================================================================
 
 include <params.scad>
@@ -14,8 +14,8 @@ include <params.scad>
 module v2_pan_yoke() {
     inner_l = v2_yoke_inner_l;                // 18.0 mm -> left upright x = -22.0..-18.0
     outer_l = inner_l + v2_yoke_wall;         // 22.0 mm
-    inner_r = v2_yoke_inner_r;                // 21.5 mm -> right upright x = +21.5..+25.5
-    outer_r = inner_r + v2_yoke_wall;         // 25.5 mm
+    inner_r = v2_yoke_inner_r;                // 23.2 mm -> right upright x = +23.2..+27.2
+    outer_r = inner_r + v2_yoke_wall;         // 27.2 mm
     base_d  = 26.0;                           // y = -13..+13
     base_t  = v2_yoke_base_t;                 // 6.5 mm
     az      = v2_tilt_axis_z;                 // 30.0 mm
@@ -48,10 +48,12 @@ module v2_pan_yoke() {
             translate([0, 0, -eps])
                 cylinder(d = 6.4, h = base_t + 2*eps);
 
-            // 2x M2 through-holes (2.30 mm) at ±10.5 mm — bolt horn arms rigidly with M2x6 screws!
+            // 2x short M2 X-slots (4.3 x 2.30 mm) centered at ±10.5 mm (±9.5..11.5 mm C-to-C)
+            // Adjusts to an existing hole on 6-hole 2-arm white SG90 horns with no drilling!
             for (sx = [-1, 1]) {
-                translate([sx * 10.5, 0, -eps])
-                    cylinder(d = m2_clear, h = base_t + 2*eps);
+                translate([sx * v2_pan_horn_hole_x, 0, -eps])
+                    linear_extrude(height = base_t + 2*eps)
+                        slot_x_2d(v2_pan_horn_slot_len, m2_clear);
             }
 
             // Rear ribbon-clearance scallop (clears +Y horn arm at y=±8.0 by 1.5 mm)
